@@ -2107,6 +2107,20 @@ account totals and the morning audit; this adds what it can't say: which ad, and
 - **Tests:** 37 parser checks (real SimpliBlinds extra_data), 14 PGlite checks (schema, RLS,
   rename), 22 jsdom checks on the report block (5 mutations, all caught), strict `tsc`.
 
+## Two clients in one ad account, split by campaign (built 2026-11-30, `supabase/sql/campaign_split.sql`)
+
+Midas Media (Custom Home Builders) and Midas Listings are two campaigns in the backup account `883976381299352`. The daily pull is account
+level, so both clients showed the account's total. **The split happens in the database**, so nothing that reads the numbers changed.
+- **`campaign_splits`** (admin read): campaigns in `source_account` whose name contains `name_contains` belong to `client_name`; the rest
+  belong to `source_client`. Renaming a campaign in Meta so it no longer matches moves it to the source client.
+- **The split client's ad account is made up** (`88397638129935201`) and its business id is empty. **Don't "fix" either in Edit Client.**
+  Make and the pull check skip it (no business id); meta-sync skips it (`loadAccounts`).
+- **Triggers on `meta_ad_daily` and `meta_activity`** label each row with its campaign's client as meta-sync writes it.
+- **`apply_campaign_splits()`** (pg_cron `campaign-splits`, every 10 min, last 10 days) writes `daily_reports` for both from the ad rows, and
+  copies the source's `meta_sync_state`. A day the sync hasn't loaded keeps Make's account total until it has. Leads are Meta's count;
+  reach is summed over ads (a little high).
+- Another split is one more row plus that client's made-up account id. `campaign_split.test.mjs` (PGlite).
+
 ## Weekly report wording (2026-11-12)
 
 - **Our voice:** `ourVoice()` (app.js, beside `REPORT_FILLER`) turns "let's monitor/check/test…", "we should …" and "we want to …" into "we'll …" in the email note,

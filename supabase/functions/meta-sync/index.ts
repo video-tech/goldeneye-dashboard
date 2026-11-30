@@ -92,7 +92,12 @@ async function upsertChunks(db: any, table: string, rows: any[], onConflict: str
 async function loadAccounts(db: any, onlyClient?: string) {
     const { data, error } = await db.from("clients").select("name, status, ad_account_id");
     if (error) throw new Error(`clients: ${error.message}`);
-    return pickAccounts(data ?? [], onlyClient);
+    // A client split out of another's ad account by campaign (supabase/sql/campaign_split.sql) has a made-up account id Meta
+    // doesn't know: its numbers come from the source account's sync. No table yet = nobody is split.
+    const { data: splits, error: splitErr } = await db.from("campaign_splits").select("split_account");
+    const madeUp = new Set(splitErr ? [] : (splits ?? []).map((s: any) => String(s.split_account)));
+    const real = (data ?? []).filter((c: any) => !madeUp.has(String(c.ad_account_id ?? "").replace(/\D/g, "")));
+    return pickAccounts(real, onlyClient);
 }
 
 async function syncWindow(db: any, token: string, a: { ad_account_id: string; client_name: string }, since: string, until: string) {

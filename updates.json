@@ -2,6 +2,13 @@
   "_comment": "What's new in Golden Eye, shown in Settings → Updates. Newest first. Written for the people using the dashboard, not as commit messages. Add an entry in the same commit as the change it describes. area: SEO | Reports | Onboarding | Tasks | Security | Data. action: only when something has to be run or deployed before it works.",
   "updates": [
     {
+      "date": "2026-11-30",
+      "area": "Data",
+      "title": "Midas Listings and Home Builders have their own ad numbers",
+      "what": "Both campaigns run in the backup ad account, and Golden Eye only knew the account's total, so both clients showed the same spend and leads. Each client now gets its own campaign's numbers, ad by ad, everywhere they appear. Midas Listings has a made-up ad account ID on purpose: leave it and its empty business ID alone in Edit Client.",
+      "action": "Run supabase/sql/campaign_split.sql, re-run supabase/sql/rename_client.sql, then deploy meta-sync"
+    },
+    {
       "date": "2026-11-19",
       "area": "Onboarding",
       "title": "Fill in a client's onboarding for them",

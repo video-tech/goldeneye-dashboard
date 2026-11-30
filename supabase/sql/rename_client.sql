@@ -149,6 +149,12 @@ begin
     -- Added 2026-10-02 with the Roster page (supabase/sql/client_directory.sql). Run that first.
     update client_profiles            set client_name = new_name where client_name = old_name;
     -- Added 2026-10-05 with meta-sync (supabase/functions/meta-sync/schema.sql). Run that first.
+    -- Added 2026-11-30 with campaign splits (supabase/sql/campaign_split.sql). Before meta_ad_daily and meta_activity: their
+    -- triggers label each row from these rules, so the rules need the new name first.
+    if to_regclass('public.campaign_splits') is not null then
+        update campaign_splits        set client_name = new_name where client_name = old_name;
+        update campaign_splits        set source_client = new_name where source_client = old_name;
+    end if;
     update meta_ad_daily              set client_name = new_name where client_name = old_name;
     update meta_activity              set client_name = new_name where client_name = old_name;
     update meta_sync_state            set client_name = new_name where client_name = old_name;
