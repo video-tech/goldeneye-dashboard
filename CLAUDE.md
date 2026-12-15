@@ -715,6 +715,23 @@ Videos should be self-hosted MP4 in Supabase Storage (public bucket): gives 1.5�
 playback, watch tracking, resume, auto-complete. Loom = cross-origin iframe = none of
 those. Encode H.264 (**not HEVC** — Chrome/Firefox won't reliably play it), `+faststart`.
 
+## Training videos (built 2026-12-15, `supabase/sql/training_videos.sql`)
+
+How-to videos in the portal's Knowledge Base, **never onboarding steps**: a step would hold up the handoff text, the GHL account and
+the stage. Edited in **Templates → Training Videos** (admins); files go in the `Training Videos` bucket, which is public (its links need `%20` for the space).
+- **Which videos a client gets** is decided by `training_for_client()` through `onboarding_condition_matches()`, like steps. The GHL
+  video is tagged `{"base_package": ["yes"]}`, so No Base clients never see it.
+- **Required** only ever means a client with Ads, and only until they launch (`launched` = past Campaign Building). The portal asks
+  (banner, badge) after their own onboarding steps are done. One person watching counts for the client.
+- **Warns, never blocks (the user's choice):** `confirmLaunchWithoutTraining()` asks when ticking "Ads — Launch in Ads Manager…" and when
+  moving a client to Campaign Learning or Optimizing. The "Training — Client has watched the required videos" step in Launch ads ticks
+  itself through the auto-check `training_watched`. Only checklists raised after the SQL have it.
+- **Watched = reached the last 5%**, skipping ahead included, on purpose. Saved in `client_training_progress`; our preview never saves.
+- **`onboarding_auto_checks()` is restated in this file.** Re-running `service_onboarding.sql` drops the new check; run this again after.
+- **Tall player:** `fitTallVideo()` gives a video taller than it is wide a frame its own shape, on the Knowledge Base only.
+- **Order:** upload the file, run the SQL, re-run `rename_client.sql`. app.js can ship first: without the SQL the page is as before.
+- **Tests:** `training_videos.test.mjs` (PGlite) 23, `tests/training-videos.test.mjs` (jsdom) 31.
+
 ## Ad approvals
 
 Clients approve the **finished ad**, not a loose creative. You build the ad in Meta and

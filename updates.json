@@ -2,6 +2,12 @@
   "_comment": "What's new in Golden Eye, shown in Settings → Updates. Newest first. Written for the people using the dashboard, not as commit messages. Add an entry in the same commit as the change it describes. area: SEO | Reports | Onboarding | Tasks | Security | Data. action: only when something has to be run or deployed before it works.",
   "updates": [
     {
+      "date": "2026-12-15",
+      "area": "Onboarding",
+      "title": "Training videos in the client Knowledge Base",
+      "what": "How-to videos now have their own Training list in the client portal, separate from onboarding. Required ones are asked for once a client finishes their onboarding steps and before their ads launch, and a step in the Launch ads checklist ticks itself when they're done. If they haven't watched one, Golden Eye asks before you launch, and you can go ahead anyway. Phone recordings play in a tall player. Add or change videos in Templates → Training Videos."
+    },
+    {
       "date": "2026-11-30",
       "area": "Data",
       "title": "Midas Listings and Home Builders have their own ad numbers",

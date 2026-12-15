@@ -727,6 +727,7 @@
             globalServices = results[11].status === 'fulfilled' ? (results[11].value.data || []) : [];
             globalOnboardingAnswers = results[13].status === 'fulfilled' ? (results[13].value.data || []) : [];
             await loadPrivateAnswerKeys(allowedClients);
+            await loadTraining(allowedClients);
 
             const rResData = results[0].status === 'fulfilled' ? (results[0].value.data || []) : [];
             allRawReports = rResData.map(item => { const n = {}; for (let k in item) n[k.toLowerCase().trim()] = item[k]; return n; });
@@ -869,6 +870,7 @@
     if(tabName === 'leaderboard') renderAnonymizedLeaderboard();
     if(tabName === 'knowledge') renderKnowledgeBase();
     if(tabName === 'profile') renderCpProfile();
+    renderTrainingBanner();
 
     placePortalDateControl(tabName);
 }
@@ -3157,16 +3159,18 @@ function portalClientStage() {
 window.renderKnowledgeBase = function() {
     const grid = document.getElementById('kb-video-grid');
     if (!grid) return;
+    renderKbTraining();
 
     const videos = activeOnboardingSteps(currentActiveClient).filter(s => s.step_type === 'video' && s.embed_url);
     if (!videos.length) {
-        grid.innerHTML = '<p class="text-sm text-gray-500 italic md:col-span-2">No walkthrough videos yet.</p>';
+        grid.innerHTML = trainingFor(currentActiveClient).length ? ''
+            : '<p class="text-sm text-gray-500 italic md:col-span-2">No walkthrough videos yet.</p>';
         return;
     }
 
     grid.innerHTML = videos.map(s => {
         const player = isDirectVideo(s.embed_url)
-            ? `<video controls playsinline onloadedmetadata="this.playbackRate = OB_VIDEO_RATE" class="w-full h-full outline-none"><source src="${escapeAttr(stripSlashEscapes(s.embed_url))}"></video>`
+            ? `<video controls playsinline onloadedmetadata="this.playbackRate = OB_VIDEO_RATE; fitTallVideo(this)" class="w-full h-full outline-none"><source src="${escapeAttr(stripSlashEscapes(s.embed_url))}"></video>`
             : `<iframe src="${escapeAttr(stripSlashEscapes(s.embed_url))}" class="w-full h-full" frameborder="0" allowfullscreen></iframe>`;
 
         const done = !!onboardingProgressFor(currentActiveClient, s.id)?.completed_at;
@@ -3180,6 +3184,222 @@ window.renderKnowledgeBase = function() {
             ${s.description ? `<p class="text-xs text-gray-400 mt-auto">${escapeAttr(stripSlashEscapes(s.description))}</p>` : ''}
         </div>`;
     }).join('');
+};
+
+// ---- Training videos (training_videos.sql) ----
+// How-to videos in the Knowledge Base, never onboarding steps. A required one is asked for once the client has finished
+// their own onboarding steps, until their ads launch. It never blocks us: launching only asks first. Which videos a
+// client gets is decided in SQL (training_for_client). If that isn't installed, there are simply no training videos.
+let globalTraining = new Map();
+
+async function loadTraining(clientNames) {
+    const names = [...new Set((clientNames || []).filter(Boolean))];
+    if (!names.length) return;
+    try {
+        const rows = [];
+        // Paged: every client times every video can pass the 1000-row cap
+        for (let at = 0; at < 20000; at += 1000) {
+            const { data, error } = await supabaseClient.rpc('training_for_clients', { p_clients: names })
+                .order('client_name').order('sort_order').order('video_id').range(at, at + 999);
+            if (error) throw error;
+            rows.push(...(data || []));
+            if (!data || data.length < 1000) break;
+        }
+        names.forEach(n => globalTraining.set(normalize(n), []));
+        rows.forEach(r => globalTraining.get(normalize(r.client_name))?.push(r));
+    } catch (err) {
+        console.warn('Training videos not loaded:', err?.message || err);
+    }
+}
+
+function trainingFor(clientName) { return globalTraining.get(normalize(clientName || '')) || []; }
+
+// Required and not watched, for a client who hasn't launched
+function trainingOutstanding(clientName) {
+    return trainingFor(clientName).filter(v => v.required && !v.launched && !v.completed_at);
+}
+
+// The portal asks only after their own onboarding steps are done
+function trainingDue(clientName) {
+    const pastOnboarding = portalClientStage() !== 'Onboarding' || clientFinishedOwnSteps(clientName);
+    return pastOnboarding ? trainingOutstanding(clientName) : [];
+}
+
+window.renderTrainingBanner = function() {
+    const el = document.getElementById('cp-training-banner');
+    if (!el) return;
+    const due = trainingDue(currentActiveClient);
+    el.classList.toggle('hidden', !due.length || window.cpCurrentTab === 'knowledge');
+    const label = document.getElementById('cp-training-banner-text');
+    if (label) label.innerText = due.length === 1
+        ? 'One short video to watch before we launch your ads.'
+        : `${due.length} short videos to watch before we launch your ads.`;
+};
+
+// A phone recording gets a frame its own shape instead of a wide one with black bars. Wide videos are left alone.
+window.fitTallVideo = function(v) {
+    const box = v?.parentElement;
+    if (!box || !v.videoWidth || v.videoHeight <= v.videoWidth) return;
+    const ratio = v.videoWidth / v.videoHeight;
+    box.classList.remove('aspect-video', 'w-full');
+    box.style.aspectRatio = `${v.videoWidth} / ${v.videoHeight}`;
+    box.style.width = `min(100%, calc(75vh * ${ratio.toFixed(4)}))`;
+    box.style.marginLeft = box.style.marginRight = 'auto';
+};
+
+function trainingBadgeHtml(v, due) {
+    if (v.completed_at) return '<span class="text-[10px] uppercase tracking-widest text-emerald-400 whitespace-nowrap"><i class="fa-solid fa-check mr-1"></i>Watched</span>';
+    return due ? '<span class="text-[10px] uppercase tracking-widest whitespace-nowrap" style="color:var(--warn);">Watch before launch</span>' : '';
+}
+
+function renderTrainingCount() {
+    const el = document.getElementById('kb-training-count');
+    if (!el) return;
+    const due = trainingDue(currentActiveClient).length;
+    el.innerText = due ? `${due} to watch before we launch your ads.` : 'How to use your tools, any time you need it.';
+}
+
+function renderKbTraining() {
+    const wrap = document.getElementById('kb-training');
+    const grid = document.getElementById('kb-training-grid');
+    if (!wrap || !grid) return;
+    const videos = trainingFor(currentActiveClient);
+    wrap.classList.toggle('hidden', !videos.length);
+    const due = new Set(trainingDue(currentActiveClient).map(v => v.video_id));
+    grid.innerHTML = videos.map(v => {
+        const id = Number(v.video_id);
+        return `<div class="glass p-6 flex flex-col">
+            <div class="flex items-start justify-between gap-3 mb-4">
+                <h4 class="font-bold text-white">${escapeAttr(v.title)}</h4>
+                <span id="training-badge-${id}">${trainingBadgeHtml(v, due.has(v.video_id))}</span>
+            </div>
+            <div class="w-full aspect-video bg-black/40 rounded-lg mb-3 border border-white/10 overflow-hidden">
+                <video id="training-vid-${id}" controls playsinline preload="metadata" class="w-full h-full outline-none" src="${escapeAttr(v.video_url)}"
+                    onloadedmetadata="trainingReady(this, ${id})" ontimeupdate="trainingProgress(this, ${id})" onended="trainingProgress(this, ${id}, true)"></video>
+            </div>
+            ${v.description ? `<p class="text-xs text-gray-400 mt-auto">${escapeAttr(v.description)}</p>` : ''}
+        </div>`;
+    }).join('');
+    renderTrainingCount();
+}
+
+window.trainingReady = function(el, id) {
+    el.playbackRate = OB_VIDEO_RATE;
+    fitTallVideo(el);
+    const v = trainingFor(currentActiveClient).find(x => Number(x.video_id) === id);
+    if (v && !v.completed_at && v.watch_percent && isFinite(el.duration)) el.currentTime = (v.watch_percent / 100) * el.duration;
+};
+
+// Simple on purpose, like the onboarding videos: reaching the last 5% counts as watched, skipping ahead included.
+// The place they got to is saved every 10% so they can pick up where they left off.
+window.trainingProgress = async function(el, id, ended = false) {
+    if (window.isClientPreview) return;
+    const client = currentActiveClient;
+    const v = trainingFor(client).find(x => Number(x.video_id) === id);
+    if (!v || v.completed_at || v.saving || !el.duration || !isFinite(el.duration)) return;
+    const pct = ended ? 100 : Math.min(100, Math.round((el.currentTime / el.duration) * 100));
+    const done = pct >= 95;
+    if (!done && pct < (v.watch_percent || 0) + 10) return;
+
+    const row = { client_name: v.client_name, video_id: id, watch_percent: pct, completed_by: clientEmail || null };
+    if (done) row.completed_at = new Date().toISOString();
+    v.saving = true;
+    const { error } = await supabaseClient.from('client_training_progress').upsert(row, { onConflict: 'client_name,video_id' });
+    v.saving = false;
+    if (error) { console.error('Could not save training progress:', error); return; }
+    Object.assign(v, { watch_percent: pct, completed_at: row.completed_at || null, completed_by: row.completed_by });
+
+    // Only the labels are redrawn: drawing the cards again would stop the video
+    if (!done || client !== currentActiveClient) return;
+    const badge = document.getElementById(`training-badge-${id}`);
+    if (badge) badge.innerHTML = trainingBadgeHtml(v, false);
+    renderTrainingCount();
+    renderTrainingBanner();
+};
+
+// Asked before we launch, and before moving a client past Campaign Building. OK always goes ahead.
+function confirmLaunchWithoutTraining(clientName) {
+    const left = trainingOutstanding(clientName);
+    if (!left.length) return true;
+    return confirm(`${clientName} hasn't watched ${left.length === 1 ? 'a required training video' : left.length + ' required training videos'}:\n\n`
+        + left.map(v => `- ${v.title}${v.watch_percent ? ` (${v.watch_percent}% watched)` : ''}`).join('\n')
+        + '\n\nLaunch anyway?');
+}
+
+// On Our checklist: what they've watched
+function trainingSummaryHtml(clientName) {
+    const req = trainingFor(clientName).filter(v => v.required);
+    if (!req.length) return '';
+    return `<div style="margin-bottom:18px; padding:10px 12px; border:1px solid var(--line);"><div class="ge-label" style="color:var(--gold); margin-bottom:4px;">Required training</div>${req.map(v =>
+        `<div class="flex justify-between gap-3 text-xs" style="color:var(--t2);"><span>${escapeAttr(v.title)}</span><span style="color:${v.completed_at ? 'var(--pos)' : 'var(--t3)'};">${
+            v.completed_at ? 'Watched' : v.watch_percent ? Number(v.watch_percent) + '% watched' : 'Not started'}</span></div>`).join('')}</div>`;
+}
+
+// ---- Training videos editor (Templates → Training Videos) ----
+window.renderTrainingEditor = async function() {
+    const box = document.getElementById('training-editor');
+    if (!box || currentUserRole !== 'admin') return;
+    box.innerHTML = '<p class="text-sm text-gray-500">Loading...</p>';
+    const { data, error } = await supabaseClient.from('training_videos').select('*').order('sort_order').order('id');
+    const btn = document.getElementById('btn-save-training');
+    if (btn) btn.disabled = !!error;
+    if (error) { box.innerHTML = '<p class="text-sm text-gray-500">Not set up yet. Run supabase/sql/training_videos.sql first.</p>'; return; }
+    box.innerHTML = '';
+    (data || []).forEach(v => addTrainingRow(v));
+};
+
+window.addTrainingRow = function(v) {
+    const box = document.getElementById('training-editor');
+    if (!box) return;
+    const row = document.createElement('div');
+    row.className = 'training-row space-y-2 p-4 border border-white/10 rounded-lg';
+    row.dataset.id = v?.id || '';
+    row.innerHTML = `
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-2 items-center">
+            <input type="text" class="glass-input !py-1.5 md:col-span-4 tv-title" placeholder="Title" value="${escapeAttr(v?.title || '')}">
+            <input type="text" class="glass-input !py-1.5 md:col-span-5 tv-url" placeholder="https://.../video.mp4" value="${escapeAttr(v?.video_url || '')}">
+            <label class="md:col-span-2 flex items-center gap-2 text-[11px] text-gray-400 cursor-pointer" title="Asked for before their ads launch"><input type="checkbox" class="row-checkbox tv-required" ${v && !v.required ? '' : 'checked'}> Required</label>
+            <label class="md:col-span-1 flex items-center gap-2 text-[11px] text-gray-400 cursor-pointer"><input type="checkbox" class="row-checkbox tv-active" ${v?.active === false ? '' : 'checked'}> Shown</label>
+        </div>
+        <input type="text" class="glass-input !py-1.5 tv-desc" placeholder="What it covers" value="${escapeAttr(v?.description || '')}">
+        ${conditionEditorHtml(v)}`;
+    row.querySelector('.ob-autocheck')?.remove();   // nothing to auto-tick on a video
+    box.appendChild(row);
+    updateConditionSummary(row.querySelector('.ob-conditions'));
+};
+
+window.saveTrainingVideos = async function() {
+    if (currentUserRole !== 'admin') return;
+    const rows = [...document.querySelectorAll('#training-editor .training-row')].map((r, i) => {
+        const { auto_check, ...conditions } = readConditions(r);
+        return { el: r, id: r.dataset.id, fields: {
+            title: r.querySelector('.tv-title').value.trim(),
+            video_url: r.querySelector('.tv-url').value.trim(),
+            description: r.querySelector('.tv-desc').value.trim() || null,
+            required: r.querySelector('.tv-required').checked,
+            active: r.querySelector('.tv-active').checked,
+            sort_order: i + 1, ...conditions } };
+    }).filter(r => r.id || r.fields.title || r.fields.video_url);
+    const bad = rows.find(r => !r.fields.title || !/^https:\/\//i.test(r.fields.video_url) || !isDirectVideo(r.fields.video_url));
+    if (bad) { alert(`"${bad.fields.title || 'Untitled video'}" needs a title and an https link to a video file ending in .mp4.`); return; }
+
+    const btn = document.getElementById('btn-save-training');
+    btn.disabled = true;
+    try {
+        for (const r of rows) {
+            const t = supabaseClient.from('training_videos');
+            const { data, error } = await (r.id ? t.update(r.fields).eq('id', Number(r.id)) : t.insert(r.fields)).select('id');
+            if (error) throw error;
+            if (!data?.length) throw new Error('the database refused the change');
+            r.el.dataset.id = data[0].id;   // a retry after a later row fails must not add this one twice
+        }
+        await loadTraining(globalClientsData.map(c => c.name));
+        await renderTrainingEditor();
+    } catch (err) {
+        alert('Could not save the training videos: ' + err.message);
+    } finally {
+        btn.disabled = false;
+    }
 };
 
 // ---- Weekly check-in (client portal) ----
@@ -3682,6 +3902,7 @@ window.maybeShowWeeklyCheckin = function() {
             // the other client's "show all searches" choice
             cpSeoShowAllKeywords = false;
             updateSeoTabVisibility();
+            renderTrainingBanner();
             if(!document.getElementById('cp-view-seo').classList.contains('hidden')) renderCpSeo();
             // Deck Calculator iframe is per-client (3Sixty only); force a reload if an admin
             // switches clients while it's showing, rather than leaving the last client's frame up.
@@ -4352,6 +4573,7 @@ window.submitClientRequest = async function() {
             await loadOnboardingApplicability(globalClientsData.map(c => c.name));
             geStartupMark('onboarding rules loaded');
             await loadSetupSteps();
+            if (currentUserRole === 'admin') await loadTraining(globalClientsData.map(c => c.name));
 
             // Only the first load defers this (see initApp): every other caller refetches
             // after a change and renders straight after, so it still waits for the result.
@@ -11447,7 +11669,7 @@ async function buildChatSeoBriefing(clientName) {
 
         window.switchTemplateView = function(view) {
             // Hide both views initially
-            ['recurring', 'services', 'stage', 'onboarding'].forEach(v => {
+            ['recurring', 'services', 'stage', 'onboarding', 'training'].forEach(v => {
                 const el = document.getElementById(`t-view-${v}`);
                 const btn = document.getElementById(`tab-btn-tpl-${v}`);
                 if (el) el.classList.add('hidden');
@@ -11459,6 +11681,7 @@ async function buildChatSeoBriefing(clientName) {
             if (view === 'stage') initStageTemplateEditor();
             if (view === 'onboarding') { renderOnboardingSteps(); renderOnboardingPreviewControls(); }
             if (view === 'services') renderServices();
+            if (view === 'training') renderTrainingEditor();
             const activeBtn = document.getElementById(`tab-btn-tpl-${view}`);
             
             if(activeBtn) {
@@ -14816,7 +15039,7 @@ function renderSetupChecklist() {
     if (!body || !setupChecklistClient) return;
     if (title) title.innerText = setupChecklistClient;
     const scroll = body.scrollTop;
-    body.innerHTML = setupChecklistHtml(setupChecklistClient);
+    body.innerHTML = trainingSummaryHtml(setupChecklistClient) + setupChecklistHtml(setupChecklistClient);
     body.scrollTop = scroll;
 }
 
@@ -14832,6 +15055,8 @@ window.toggleSetupStep = async function (id) {
     const step = (globalSetupSteps || []).find(t => String(t.id) === String(id));
     if (!step) return;
     const next = step.status === 'Complete' ? 'Not Started' : 'Complete';
+    // The launch step itself: say so if they still owe a training video
+    if (next === 'Complete' && /^Ads — Launch in Ads Manager/.test(step.title || '') && !confirmLaunchWithoutTraining(step.client)) return;
     // Ticked on screen first; put back if the database refuses (row-level security refuses with no error)
     const was = step.status;
     step.status = next;
@@ -16540,6 +16765,12 @@ window.toggleClientArchive = async function() {
 };
 
 window.executeStageTransition = async function() {
+    const moving = globalClientsData.find(c => normalize(c.name) === normalize(cSelectedAccount));
+    const launchAt = lifecycleStages.indexOf('Campaign Learning');
+    const from = lifecycleStages.indexOf(moving?.current_stage || 'Onboarding');
+    const target = document.getElementById('trans-target-stage').value;
+    if (from < launchAt && ['Campaign Learning', 'Optimizing'].includes(target) && !confirmLaunchWithoutTraining(moving?.name)) return;
+
     const btn = document.getElementById('btn-confirm-transition');
     btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Executing...';
     btn.disabled = true;

@@ -168,6 +168,10 @@ begin
     -- Added 2026-10-16 with the GHL contact check (supabase/sql/ghl_contact_check.sql). Run that first.
     update client_ghl_contacts        set client_name = new_name where client_name = old_name;
     update ghl_contacts               set client_name = new_name where client_name = old_name;
+    -- Added 2026-12-15 with training videos (supabase/sql/training_videos.sql)
+    if to_regclass('public.client_training_progress') is not null then
+        update client_training_progress set client_name = new_name where client_name = old_name;
+    end if;
 
     -- client_access is a jsonb array of names, so it needs rewriting element-wise.
     update pre_approved_users

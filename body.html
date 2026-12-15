@@ -1836,6 +1836,7 @@
                         <button id="tab-btn-tpl-services" onclick="switchTemplateView('services')" class="whitespace-nowrap pb-3 text-sm font-bold text-gray-500 border-b-2 border-transparent hover:text-gray-300">Services</button>
                         <button id="tab-btn-tpl-stage" onclick="switchTemplateView('stage')" class="whitespace-nowrap pb-3 text-sm font-bold text-gray-500 border-b-2 border-transparent hover:text-gray-300">Stage Checklists</button>
                         <button id="tab-btn-tpl-onboarding" onclick="switchTemplateView('onboarding')" class="whitespace-nowrap pb-3 text-sm font-bold text-gray-500 border-b-2 border-transparent hover:text-gray-300">Client Onboarding</button>
+                        <button id="tab-btn-tpl-training" onclick="switchTemplateView('training')" class="whitespace-nowrap pb-3 text-sm font-bold text-gray-500 border-b-2 border-transparent hover:text-gray-300">Training Videos</button>
                     </div>
 
                     <div id="t-view-recurring" class="space-y-6 block">
@@ -1928,6 +1929,23 @@
                                 <button onclick="saveStageTemplates()" id="btn-save-stage-tpl" class="bg-green-600 hover:bg-green-500 text-white btn text-sm shadow-lg transition">
                                     Save Checklist
                                 </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="t-view-training" class="space-y-6 hidden">
+                        <div class="glass p-6">
+                            <div class="flex flex-wrap justify-between items-center gap-4 mb-6">
+                                <div>
+                                    <h3 class="text-lg font-bold text-white">Training Videos</h3>
+                                    <p class="text-xs text-gray-400 mt-1">How-to videos in the client's Knowledge Base, separate from onboarding. Required ones are asked for after onboarding, before an ads client launches.</p>
+                                </div>
+                                <button onclick="addTrainingRow()" class="bg-blue-600 hover:bg-blue-500 text-white btn btn-sm text-xs shadow-lg transition"><i class="fa-solid fa-plus mr-1"></i> Add Video</button>
+                            </div>
+                            <div id="training-editor" class="space-y-3"></div>
+                            <div class="flex flex-wrap justify-between items-center gap-3 mt-6 pt-4 border-t border-white/10">
+                                <p class="text-[11px] text-gray-500 max-w-xl">Upload the file in Supabase &rarr; Storage &rarr; Training Videos, then paste its public link here. Untick Shown to take a video down.</p>
+                                <button onclick="saveTrainingVideos()" id="btn-save-training" class="bg-green-600 hover:bg-green-500 text-white btn text-sm shadow-lg transition">Save Videos</button>
                             </div>
                         </div>
                     </div>
@@ -2363,6 +2381,14 @@
                         <div class="dropdown-item" onclick="switchCpTab('knowledge'); toggleDropdown('cp-more-menu');"><i class="fa-solid fa-graduation-cap w-4"></i> Knowledge Base</div>
                         <div class="dropdown-item" onclick="switchCpTab('profile'); toggleDropdown('cp-more-menu');"><i class="fa-solid fa-circle-user w-4"></i> Profile</div>
                     </div>
+                </div>
+            </div>
+
+            <!-- Required training still to watch (training_videos.sql), shown by renderTrainingBanner() -->
+            <div id="cp-training-banner" class="glass p-4 mb-4 hidden">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <p class="text-sm" style="color:var(--t1);"><i class="fa-solid fa-circle-play mr-2" style="color:var(--gold);"></i><span id="cp-training-banner-text"></span></p>
+                    <button onclick="switchCpTab('knowledge')" class="btn-primary btn text-xs">Watch now</button>
                 </div>
             </div>
 
@@ -2895,6 +2921,14 @@
                         <h3 class="text-xs font-bold text-gray-500 uppercase tracking-widest">Knowledge Base</h3>
                         <p class="text-sm text-gray-400 mt-1">Every walkthrough video, available any time.</p>
                     </div>
+                </div>
+
+                <div id="kb-training" class="space-y-4 hidden">
+                    <div class="px-2">
+                        <h4 class="font-bold text-white">Training</h4>
+                        <p id="kb-training-count" class="text-xs text-gray-400 mt-1"></p>
+                    </div>
+                    <div id="kb-training-grid" class="grid grid-cols-1 md:grid-cols-2 gap-6"></div>
                 </div>
 
                 <div id="kb-video-grid" class="grid grid-cols-1 md:grid-cols-2 gap-6"></div>
