@@ -18,6 +18,15 @@ concluding it didn't work — testing too fast has burned a whole session before
 
 Backend is Supabase (Postgres + auth + storage), project `hugnttsqucetldllfgoi`.
 
+## Pull before every push
+
+More than one person pushes straight to `main`, and a push is live within minutes. Every time:
+1. Pull at the start of any work that changes files, and again right before pushing.
+2. If someone else has pushed, read what changed, bring it in without overwriting their work, and re-run the tests on the
+   combined code before pushing.
+3. Tell the user in a line what came in and who it was from, or that nothing had changed.
+4. On a conflict, stop and explain it in plain words before choosing a side. Never force-push.
+
 ## Claude's read-only database connection (added 2026-09-16)
 
 Claude is connected to Supabase's MCP server as a custom connector, **scoped to this project and
