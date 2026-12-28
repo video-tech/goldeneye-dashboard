@@ -2133,6 +2133,38 @@ account totals and the morning audit; this adds what it can't say: which ad, and
 - **Tests:** 37 parser checks (real SimpliBlinds extra_data), 14 PGlite checks (schema, RLS,
   rename), 22 jsdom checks on the report block (5 mutations, all caught), strict `tsc`.
 
+## The ad strategist: a Claude skill (built 2026-12-23)
+
+`.claude/skills/ad-strategist/SKILL.md`, for any client: "what should we do with X's ads". Turn off, scale, leave alone, new ad briefs. Recommends only.
+- **The verdicts live in the database** (`supabase/sql/ad_strategy.sql`), so the skill and, later, the morning audit share one rule:
+  `ad_verdicts` (each ad), `ad_idea_verdicts` (copies sharing a picture or video, judged together), `ad_strategy_facts` (everything else).
+  All take (client, last whole day); an older date replays that day. service_role and Claude's read-only role only: private answers are inside.
+- **Rules:** 14 days against `target_cpl` (else own 30-day cost). TURN OFF = under 5% likely if truly at target (about 3x target with no
+  leads). SCALE = 10+ leads at or under target, last 7 days within 25%. Leads scaled to the daily pull, as in `morning-audit/ads.js`.
+- **Replay, Aug-Dec 2026:** 60 of the audit's 134 one-day turn-off flags (45%, on 16 ads) were at or under target over 14 days. Winners held at
+  about target afterwards. Few ads ever reached TURN OFF, so that rule rests on the arithmetic.
+- **Creative descriptions are wrong when Meta gives no format** (`kind = 'unknown'`), so they're left out there.
+- Client strategies are private Claude Docs ("Ad strategy: <client>"), never files here: the repo is public.
+- `ad_strategy.test.mjs` 35 PGlite checks, 8 of 8 breakages caught.
+
+## What each ad is: meta-creatives (built 2026-12-21, NOT live until set up; not shown anywhere yet)
+
+`supabase/functions/meta-creatives/` reads every ad's creative (pictures, video ids, wording), says whether it repeats an older ad,
+and has gpt-4o-mini write one line per picture. **Explain only: no ad pictures are stored or shown** (the user's choice).
+- **Meta's creative id is useless for duplicates:** Caliber's seven "Image 2" copies had one picture and one set of wording under seven
+  ids. `classify()` compares image hashes / video ids and normalized text against every earlier ad in the account: duplicate,
+  new_wording, new_visual, partly_new, recombined, brand_new (+ `possible_match` when a new file reuses an old ad's name).
+- **Verdicts only once the whole account is loaded** (`meta_creative_state.complete`); deleted ads are never listed, so their
+  pictures read as new.
+- Tables are keyed on ad account and ad id (join `meta_ad_daily` by `ad_id`), admin-only, nothing in `rename_client.sql`.
+  `meta_visuals.edited_description` is our correction and wins.
+- Separate from meta-sync, which the morning audit waits on. `{"mode":"check"}` tests the token and writes nothing.
+- **Order:** deploy -> check (`schedule.sql`) -> `schema.sql` -> first runs -> schedule. Next: show on the Ads tab, compare about 30
+  ads by hand, then use in the weekly report.
+- **In the weekly report (2026-12-28):** `loadAdLabels` / `buildAdLabels` (app.js) replace ad, ad set and campaign names with the
+  picture's description and headline; copies are summed together. `tests/report-ad-descriptions.test.mjs` (node), 10 checks.
+- **Tests:** `creatives.test.mjs` 36 (node). The SQL has not been run against a test database.
+
 ## Two clients in one ad account, split by campaign (built 2026-11-30, `supabase/sql/campaign_split.sql`)
 
 Midas Media (Custom Home Builders) and Midas Listings are two campaigns in the backup account `883976381299352`. The daily pull is account

@@ -7307,8 +7307,9 @@ Treat this period as a fresh starting point. State every number plainly as where
               to tell" stays too early to tell; never guess an outcome.
             - Say "we" for our changes and "Meta" for Meta's own. Never name a person.
             - Never invent a reason for a change. Use a reason only if the notes give one.
-            - Ad names are internal labels. Describe an ad by what it is ("the candid photo ad"),
-              quoting a name only when nothing else identifies it.
+            - Describe each ad by what it shows, in a few plain words taken from its description above
+              ("the video of the owner on a jobsite"). Never use an internal ad or ad set name, and
+              never add a detail about a picture or video that the description doesn't give.
             - "EACH AD THIS PERIOD" is for pointing out the best and worst performers, not for listing
               every ad.
 
@@ -7654,9 +7655,9 @@ function adFactsBudgetValue(v, extra) {
     return null;
 }
 
-function describeAdChange(a, actorLabel) {
+function describeAdChange(a, actorLabel, whatLabel) {
     const level = AD_FACTS_LEVEL[String(a.object_type || '').toUpperCase()] || 'item';
-    const what = `the ${level} ${adFactsQuote(a.object_name)}`;
+    const what = whatLabel || `the ${level} ${adFactsQuote(a.object_name)}`;
     // The report says "we" (it goes to the client); the admin panel passes the person's name
     const who = actorLabel || (a.actor_is_meta ? "Meta's system" : 'we');
     const x = a.extra || {};
@@ -7735,8 +7736,46 @@ function adChangeEffect(a, adRows, lastDataDay) {
     return `before: ${side(before, daysBefore)}; after: ${side(after, daysAfter)}`;
 }
 
+// The report names an ad by what it shows (meta-creatives' description and the headline), never by our
+// internal ad name. Copies of one picture with one headline share a label and are counted together.
+// Creatives + descriptions in, Map ad_id -> { key, label } out.
+function buildAdLabels(creatives, visuals) {
+    const words = new Map(visuals.map(v => [v.visual_key, String(v.edited_description || v.description || '').trim()]));
+    const labels = new Map(), used = new Map();
+    creatives.forEach(c => {
+        const visual = (c.visual_keys || [])[0] || '';
+        // Descriptions of ads with no known format are unreliable, so they're left out
+        const seen = c.kind === 'unknown' ? '' : (words.get(visual) || '').replace(/\.$/, '');
+        const headline = String(c.headline || '').trim();
+        if (!seen && !headline) return;
+        const key = seen ? `${visual}|${headline}` : `headline|${headline}`;
+        let label = used.get(key);
+        if (!label) {
+            label = seen
+                ? `the ${seen}${headline ? `, headlined ${adFactsQuote(headline)}` : ''}`
+                : `the ad headlined ${adFactsQuote(headline)}`;
+            const twins = [...used.values()].filter(l => l === label || l.startsWith(label + ' (version ')).length;
+            if (twins) label = `${label} (version ${twins + 1})`;
+            used.set(key, label);
+        }
+        labels.set(c.ad_id, { key, label });
+    });
+    return labels;
+}
+
+// What a change was made on, in the same words
+function adChangeSubject(a, adRows, labels) {
+    const level = AD_FACTS_LEVEL[String(a.object_type || '').toUpperCase()] || 'item';
+    if (level === 'account') return 'the ad account';
+    const ids = [...adsAffectedBy(a, adRows)];
+    const named = ids.map(id => labels.get(id)?.label).filter(Boolean);
+    if (level === 'ad') return named[0] ? `the ad (${named[0]})` : 'one of the ads';
+    const group = level === 'ad set' ? 'an ad set' : level === 'campaign' ? 'a campaign' : 'a group of ads';
+    return named.length ? `${group} running ${named[0]}${ids.length > 1 ? ` and ${ids.length - 1} other ad${ids.length === 2 ? '' : 's'}` : ''}` : group;
+}
+
 // Pure: activity rows + per-ad rows in, report text out. Tested on its own.
-function computeAdActivityFacts(activities, adRows, s, e) {
+function computeAdActivityFacts(activities, adRows, s, e, labels = new Map()) {
     const start = adFactsYmd(s), end = adFactsYmd(e);
     const lastDataDay = adRows.reduce((m, r) => (r.date > m ? r.date : m), '');
 
@@ -7755,9 +7794,11 @@ function computeAdActivityFacts(activities, adRows, s, e) {
     const inPeriod = adRows.filter(r => r.date >= start && r.date <= end);
     const byAd = new Map();
     inPeriod.forEach(r => {
-        const t = byAd.get(r.ad_id) || { name: r.ad_name, spend: 0, leads: 0 };
-        t.spend += Number(r.spend) || 0; t.leads += Number(r.leads) || 0; t.name = r.ad_name || t.name;
-        byAd.set(r.ad_id, t);
+        const named = labels.get(r.ad_id);
+        const key = named ? named.key : r.ad_id;
+        const t = byAd.get(key) || { label: named ? named.label : 'an ad with no picture on file', spend: 0, leads: 0 };
+        t.spend += Number(r.spend) || 0; t.leads += Number(r.leads) || 0;
+        byAd.set(key, t);
     });
     const ads = [...byAd.values()].filter(t => t.spend > 0).sort((a, b) => b.spend - a.spend);
 
@@ -7766,20 +7807,42 @@ function computeAdActivityFacts(activities, adRows, s, e) {
     let out = `\n\nAD CHANGES AND RESULTS (computed from Meta's change history and per-ad results; use these figures exactly, never calculate your own):`;
     if (changes.length) {
         out += `\nCHANGES MADE THIS PERIOD${totalChanges > changes.length ? ` (the latest ${changes.length} of ${totalChanges})` : ''}:`;
-        changes.forEach(a => {
-            out += `\n- ${adFactsShortDate(adFactsDenverDay(a.event_time))}: ${describeAdChange(a)}. Effect on the ads it covers: ${adChangeEffect(a, adRows, lastDataDay)}.`;
-        });
+        // Copies turned on together read the same, so each sentence appears once
+        new Set(changes.map(a => `\n- ${adFactsShortDate(adFactsDenverDay(a.event_time))}: ${describeAdChange(a, null, adChangeSubject(a, adRows, labels))}. Effect on the ads it covers: ${adChangeEffect(a, adRows, lastDataDay)}.`))
+            .forEach(line => { out += line; });
     } else {
         out += `\nCHANGES MADE THIS PERIOD: none in Meta's change history.`;
     }
     if (ads.length) {
         out += `\nEACH AD THIS PERIOD (by spend):`;
         ads.slice(0, AD_FACTS_MAX_ADS).forEach(t => {
-            out += `\n- ${adFactsQuote(t.name)}: ${adFactsMoney(t.spend)} spent, ${t.leads} lead${t.leads === 1 ? '' : 's'}${t.leads > 0 ? `, ${adFactsMoney(t.spend / t.leads)} per lead` : ''}`;
+            out += `\n- ${t.label}: ${adFactsMoney(t.spend)} spent, ${t.leads} lead${t.leads === 1 ? '' : 's'}${t.leads > 0 ? `, ${adFactsMoney(t.spend / t.leads)} per lead` : ''}`;
         });
         if (ads.length > AD_FACTS_MAX_ADS) out += `\n- …and ${ads.length - AD_FACTS_MAX_ADS} smaller ads`;
     }
     return out;
+}
+
+// A failure here costs the descriptions, not the section: ads then read as "an ad with no picture on file"
+async function loadAdLabels(adIds) {
+    try {
+        const chunks = (list) => Array.from({ length: Math.ceil(list.length / 100) }, (_, i) => list.slice(i * 100, i * 100 + 100));
+        const creatives = [], visuals = [];
+        for (const ids of chunks(adIds)) {
+            const { data, error } = await supabaseClient.from('meta_ad_creatives').select('ad_id, kind, visual_keys, headline').in('ad_id', ids);
+            if (error) return new Map();
+            creatives.push(...(data || []));
+        }
+        for (const keys of chunks([...new Set(creatives.map(c => (c.visual_keys || [])[0]).filter(Boolean))])) {
+            const { data, error } = await supabaseClient.from('meta_visuals').select('visual_key, description, edited_description').in('visual_key', keys);
+            if (error) return new Map();
+            visuals.push(...(data || []));
+        }
+        return buildAdLabels(creatives, visuals);
+    } catch (err) {
+        console.warn('Ad descriptions skipped:', err?.message || err);
+        return new Map();
+    }
 }
 
 async function buildReportAdActivityBlock(clientName, s, e) {
@@ -7811,7 +7874,8 @@ async function buildReportAdActivityBlock(clientName, s, e) {
             })(),
         ]);
         if (actRes.error || adRes.error) return '';
-        return computeAdActivityFacts(actRes.data || [], adRes.data || [], s, e);
+        const labels = await loadAdLabels([...new Set((adRes.data || []).map(r => r.ad_id))]);
+        return computeAdActivityFacts(actRes.data || [], adRes.data || [], s, e, labels);
     } catch (err) {
         console.warn('Ad activity block skipped:', err?.message || err);
         return '';
