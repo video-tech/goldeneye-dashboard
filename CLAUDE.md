@@ -2169,6 +2169,19 @@ plain-English `reasons`. Read only: it sends nothing.
   new client reads as a red alert, so don't wire this to a text or the morning brief before the feeds exist.
 - Tests: `client_cadence.test.mjs` (PGlite) 18 checks, 5 of 5 breakages caught.
 
+## Who gets each alert: notification_routes (drafted 2026-12-29, branch `client-cadence`, NOT run)
+
+`supabase/sql/notification_routes.sql`: `daily_pull_check()` and `meta_sync_check()` had Tenny's number written in as a constant, and he
+leaves around 2027-01-01. Now each asks `notification_recipients('<alert>')`, which reads `notification_routes` (alert key -> names) and
+resolves names to phones the same way `notify_task_assignee()` does (team_contacts, then active admin_alert_recipients; a leading `+`
+keeps its country code). Nobody reachable means nothing is sent and the result says `no recipients`; it never falls back to someone else.
+- **Running it changes nothing noticeable:** both routes start as `{Tenny}`, and the two functions are generated from the repo files, which
+  matched the live functions byte for byte on 2026-12-29 (md5 of `prosrc`). Only who-gets-it changed. A dry run now also shows `to`.
+- **Moving an alert:** `update notification_routes set recipients = array['Aidan'] where alert_key in ('daily_pull_check','meta_sync_check');`
+- **Not moved here:** the morning audit text and client request alerts still use `admin_alert_recipients` (Settings -> Notifications).
+- Second Brain page "Notifications: Who Gets What" lists every alert that goes out today and the planned ones.
+- Tests: `notification_routes.test.mjs` runs the real pull and sync check files, then this file twice, 10 checks, 3 of 3 breakages caught.
+
 ## The ad strategist: a Claude skill (built 2026-12-23)
 
 `.claude/skills/ad-strategist/SKILL.md`, for any client: "what should we do with X's ads". Turn off, scale, leave alone, new ad briefs. Recommends only.

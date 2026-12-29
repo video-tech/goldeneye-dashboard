@@ -4,6 +4,13 @@
     {
       "date": "2026-12-29",
       "area": "Data",
+      "title": "Who gets each alert, in one place (draft)",
+      "what": "The 'ad pull missing' and 'Meta sync behind' texts were tied to Tenny's number inside the code. They now read who to text from one table, so moving them when Tenny leaves is a single change. Until someone changes it, they still go to Tenny.",
+      "action": "Run supabase/sql/notification_routes.sql in the Supabase SQL Editor."
+    },
+    {
+      "date": "2026-12-29",
+      "area": "Data",
       "title": "Client contact cadence and red alerts (draft)",
       "what": "Golden Eye can now work out, for every active client, whether they're behind on emails and texts for their stage (first 12 weeks, or after) and whether a high-volume client had a day with no leads. It gives the reason in plain words. It reads only and sends nothing.",
       "action": "Run supabase/sql/client_cadence.sql in the Supabase SQL Editor once the contact feeds are ready."
