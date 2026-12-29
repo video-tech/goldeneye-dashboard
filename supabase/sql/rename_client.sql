@@ -172,6 +172,21 @@ begin
     if to_regclass('public.client_training_progress') is not null then
         update client_training_progress set client_name = new_name where client_name = old_name;
     end if;
+    -- Added 2026-12-28 with the client log (supabase/sql/client_log.sql). The log is append-only, but its lock lets
+    -- client_name move to the name the client row now has (nothing else), so this goes after the clients update above.
+    -- Matched by client id, so it also brings any entry that had drifted back in step. Then one "Renamed from" entry per
+    -- renamed client, so anyone reading the log (people or bots) can tie old notes and outside sheets to the new name.
+    if to_regclass('public.client_log') is not null then
+        update client_log l set client_name = c.name
+        from clients c
+        where c.id = l.client_id and c.name = new_name and l.client_name is distinct from c.name;
+        insert into client_log (client_id, client_name, entry_type, summary, details, source, written_by)
+        select c.id, c.name, 'fyi', left(format('Renamed from %s to %s', old_name, new_name), 300),
+               'Recorded automatically when the client was renamed in Golden Eye.', 'goldeneye',
+               coalesce(nullif(lower(auth.email()), ''), 'goldeneye')
+        from clients c
+        where c.name = new_name;
+    end if;
 
     -- client_access is a jsonb array of names, so it needs rewriting element-wise.
     update pre_approved_users

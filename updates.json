@@ -2,6 +2,13 @@
   "_comment": "What's new in Golden Eye, shown in Settings → Updates. Newest first. Written for the people using the dashboard, not as commit messages. Add an entry in the same commit as the change it describes. area: SEO | Reports | Onboarding | Tasks | Security | Data. action: only when something has to be run or deployed before it works.",
   "updates": [
     {
+      "date": "2026-12-28",
+      "area": "Data",
+      "title": "Client log for Claude, the bots and the team",
+      "what": "Each client now has a log of what happened, what was promised and what we're waiting on, so open items get followed up. Entries can be added but never edited or deleted: a mistake gets a correction entry and a finished item gets a closed entry. Anyone signed in with a Midas Media email can read and add; clients and the PANDEN investor account can't see it. Renaming a client in Edit Client moves their log to the new name and adds a \"Renamed from\" entry. There's no screen for it yet: Claude and the bots read and write it.",
+      "action": "Run supabase/sql/client_log.sql, then re-run supabase/sql/rename_client.sql, in the Supabase SQL Editor."
+    },
+    {
     "date": "2026-12-28",
     "area": "Reports",
     "title": "Weekly reports describe ads instead of naming them",

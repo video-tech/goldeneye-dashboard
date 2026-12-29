@@ -2133,6 +2133,26 @@ account totals and the morning audit; this adds what it can't say: which ad, and
 - **Tests:** 37 parser checks (real SimpliBlinds extra_data), 14 PGlite checks (schema, RLS,
   rename), 22 jsdom checks on the report block (5 mutations, all caught), strict `tsc`.
 
+## The client log (built 2026-12-28, `supabase/sql/client_log.sql`)
+
+An append-only log per client of what happened, what was promised and what we're waiting on, for Claude, the Grokbots
+(Phylax collects, Omnia briefs) and the team. No screen yet. Run the SQL, then re-run `rename_client.sql`.
+- **`client_log`** keyed on `client_id` (FK to `clients`, so a client with entries can't be hard-deleted: archive instead)
+  plus `client_name`. Types: promise, request, waiting_on_client, decision, update, fyi, closed, correction. A closed or
+  correction entry must point at the entry it closes (`closes_entry_id`). **`client_log_open`** (`security_invoker`) lists
+  promises, requests and waiting-on-client entries with no closing entry.
+- **Never edited or deleted, by anyone.** A trigger blocks update, delete and truncate for every role, the owner included,
+  and truncate is also revoked (RLS doesn't cover it, and Supabase grants it on new tables).
+- **The one allowed update is a rename:** `client_name` alone, and only to the name the client row already has.
+  `rename_client()` does that by client id, then adds an `fyi` entry "Renamed from X to Y" (`source = 'goldeneye'`,
+  `written_by` = the admin's email) so old notes and outside sheets (Phylax Digest, the Second Brain roster) can be tied
+  to the new name. It's guarded with `to_regclass`, so a rename works before the SQL has run.
+- **Access:** any signed-in `@midasmediafirm.com` account or an admin reads and inserts. Clients and the PANDEN investor
+  see nothing. Not `client_row_visible`: clients must not read it. Read windows for bots: last 14 to 30 days plus every
+  open item, full history only when needed.
+- **Tests:** `client_log.test.mjs` (PGlite) runs the file twice and the real `rename_client.sql`, 26 checks, 4 of 4
+  breakages caught.
+
 ## The ad strategist: a Claude skill (built 2026-12-23)
 
 `.claude/skills/ad-strategist/SKILL.md`, for any client: "what should we do with X's ads". Turn off, scale, leave alone, new ad briefs. Recommends only.
