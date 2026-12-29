@@ -39,6 +39,7 @@ async function fresh(sql = SQL) {
           ('Ongoing NoMonday', 'active', '2026-06-01', null),
           ('Ongoing Fine', 'active', '2026-06-01', null),
           ('High Volume', 'active', '2026-06-01', 'act_111'),
+          ('HV One Day', 'active', '2026-06-01', '333'),
           ('Low Volume', 'active', '2026-06-01', '222'),
           ('Midas Media', 'active', '2026-06-01', null),
           ('Gone', 'archived', '2026-12-21', null);
@@ -60,8 +61,9 @@ async function fresh(sql = SQL) {
     await touch('Ongoing NoMonday', 'text', '2026-12-29 17:00Z');
     for (let d = 1; d <= 30; d++) {
         const day = new Date(Date.UTC(2026, 11, 30 - d)).toISOString().slice(0, 10);
-        const last = d === 1;
-        await db.query(`insert into daily_reports values ($1, '111', $2, 50), ($1, '222', $3, 50)`, [day, last ? 0 : 2, d % 2 ? 0 : 1]);
+        // High Volume: no leads on both of the last 2 days. HV One Day: no leads yesterday only.
+        await db.query(`insert into daily_reports values ($1, '111', $2, 50), ($1, '222', $3, 50), ($1, '333', $4, 50)`,
+            [day, d <= 2 ? 0 : 2, d % 2 ? 0 : 1, d === 1 ? 0 : 2]);
     }
     return db;
 }
@@ -82,7 +84,8 @@ async function run(sql = SQL) {
     r.mondayMissingFlag = w['Ongoing NoMonday']?.monday_email_missing === true && w['Ongoing NoMonday'].flagged === true && w['Ongoing NoMonday'].red_alert === false;
     r.mondayDone = w['Ongoing Fine']?.monday_email_missing === false;
     r.highVolumeRed = w['High Volume']?.high_volume === true && w['High Volume'].red_alert === true
-        && w['High Volume'].reasons.some(x => x.startsWith('High-volume client: $50'));
+        && w['High Volume'].reasons.some(x => x.startsWith('High-volume client: $100 spent over the last 2 days'));
+    r.oneNoLeadDayQuiet = w['HV One Day']?.high_volume === true && w['HV One Day'].red_alert === false;
     r.lowVolumeQuiet = w['Low Volume']?.high_volume === false && w['Low Volume'].red_alert === false;
     const f = await status(db, FRI);
     r.thursdayMissing = f['Ongoing Fine']?.thursday_email_missing === true;
@@ -120,6 +123,7 @@ const breaks = [
     ['calls ignored', SQL.replace(/coalesce\(t\.last_call, '-infinity'\),\n\s+\(b\.start_date::timestamp at time zone 'America\/Denver'\)\) as email_ref/, "(b.start_date::timestamp at time zone 'America/Denver')) as email_ref"), x => !x.callResets],
     ['week 1-4 at 48h', SQL.replace('case when s.week <= 4 then 24 else 48 end', '48'), x => !x.newOverdueRed],
     ['high volume bar at 3', SQL.replace('coalesce(s.avg30, 0) >= 1', 'coalesce(s.avg30, 0) >= 3'), x => !x.highVolumeRed],
+    ['back to one day', SQL.replace("and coalesce(r.d2_spend, 0) > 0 and coalesce(r.d2_leads, 0) = 0", ''), x => !x.oneNoLeadDayQuiet],
     ['Midas not excluded', SQL.replace("and c.name not in ('Midas Media', 'Midas Listings')", ''), x => !x.excludes],
 ];
 let caught = 0;

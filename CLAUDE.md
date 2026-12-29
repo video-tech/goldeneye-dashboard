@@ -2162,12 +2162,14 @@ plain-English `reasons`. Read only: it sends nothing.
 - **New clients, weeks 1-12** from `contract_start_date` (else `created_at`): email every 24h in weeks 1-4, 48h after; text every
   48h in weeks 1-8, 72h in weeks 9-12. A window that runs out is a red alert. Sundays don't count (`cadence_add_hours`).
 - **After week 12:** Monday email, Thursday email, two texts a week (Mon-Sat, checked Sunday and Monday). Misses are flags, not red alerts.
-- **High-volume** (1+ lead a day over the last 30 days of `daily_reports`): yesterday with spend and no leads is a red alert.
+- **High-volume** (1+ lead a day over the last 30 days of `daily_reports`): two whole days in a row (yesterday and the day
+  before) with spend and no leads is a red alert. Changed from one day on 2026-12-29 to cut false alarms. A day with no
+  `daily_reports` row (no spend) breaks the run. The function is dropped and recreated, since its columns changed.
 - A call resets both clocks and counts as one of the two weekly texts; it never replaces the Monday or Thursday email.
 - Midas Media and Midas Listings are left out by name. High-intent GHL leads are not in this at all.
 - **Nothing fills `client_touchpoints` yet** (planned: the n8n iMessage digest, Gmail sent mail, Pocket, GHL). Until it does, every
   new client reads as a red alert, so don't wire this to a text or the morning brief before the feeds exist.
-- Tests: `client_cadence.test.mjs` (PGlite) 18 checks, 5 of 5 breakages caught.
+- Tests: `client_cadence.test.mjs` (PGlite) 19 checks, 6 of 6 breakages caught.
 
 ## Who gets each alert: notification_routes (drafted 2026-12-29, branch `client-cadence`, NOT run)
 

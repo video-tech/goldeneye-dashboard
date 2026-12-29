@@ -8,8 +8,9 @@
 --     A window that runs out is a RED ALERT.
 --   * Every client after week 12: the Monday email, the Thursday email, and two texts a week (aimed Tue and Fri).
 --     Missing any of them is a flag (client health), not a red alert.
---   * High-volume clients (one lead a day or more over the last 30 days): a full day with spend and no leads is a
---     RED ALERT. Checked on yesterday's daily_reports row, so "24 hours" means the last whole day.
+--   * High-volume clients (one lead a day or more over the last 30 days): two whole days in a row with spend and no
+--     leads is a RED ALERT (changed from one day on 2026-12-29, to cut false alarms). Checked on yesterday's and the
+--     day before's daily_reports rows. A day with no row (no spend) breaks the run.
 --   * Monday to Saturday count; Sunday pauses the email and text clocks. The lead rule runs all seven days.
 --   * A logged call or Zoom resets both the email and the text clock, and counts as one of the two weekly texts.
 --     It does not replace the Monday or Thursday email.
@@ -88,7 +89,9 @@ begin
   return t;
 end $fn$;
 
--- 3. The status, one row per active client.
+-- 3. The status, one row per active client. Dropped first because its columns have changed since the first draft,
+--    and create or replace can't change them.
+drop function if exists public.client_cadence_status(timestamptz);
 create or replace function public.client_cadence_status(p_now timestamptz default now())
 returns table (
   client_id              uuid,
@@ -109,6 +112,8 @@ returns table (
   avg_leads_30           numeric,
   yesterday_leads        int,
   yesterday_spend        numeric,
+  prior_day_leads        int,         -- the day before yesterday
+  prior_day_spend        numeric,
   red_alert              boolean,
   flagged                boolean,
   reasons                text[]
@@ -152,7 +157,9 @@ leads as (
   select b.id,
          round(coalesce(sum(r."Leads") filter (where r.date between p.today - 30 and p.today - 1), 0) / 30.0, 2) as avg30,
          sum(r."Leads") filter (where r.date = p.today - 1) as y_leads,
-         sum(r.spend)   filter (where r.date = p.today - 1) as y_spend
+         sum(r.spend)   filter (where r.date = p.today - 1) as y_spend,
+         sum(r."Leads") filter (where r.date = p.today - 2) as d2_leads,
+         sum(r.spend)   filter (where r.date = p.today - 2) as d2_spend
   from base b cross join params p
   left join daily_reports r
     on b.acct <> '' and regexp_replace(coalesce(r.ad_account_id, ''), '\D', '', 'g') = b.acct
@@ -163,7 +170,7 @@ s as (
   select b.id, b.name, b.start_date,
          ((p.today - b.start_date) / 7) + 1 as week,
          t.last_email, t.last_text, t.last_call,
-         l.avg30, l.y_leads, l.y_spend,
+         l.avg30, l.y_leads, l.y_spend, l.d2_leads, l.d2_spend,
          p.now_ts, w.this_monday, w.text_week_monday, w.dow,
          -- The start of the client's first day counts as the last contact when nothing is logged yet.
          greatest(coalesce(t.last_email, '-infinity'), coalesce(t.last_call, '-infinity'),
@@ -203,7 +210,9 @@ f as (
          -- Thursday email: missing once Thursday is over (Friday or Saturday) with no email since Thursday 00:00.
          (not r.is_new and r.dow in (5, 6) and not r.email_since_thursday) as thu_missing,
          (not r.is_new and r.dow in (0, 1) and r.wk_texts < 2) as texts_short,
-         (r.hv and coalesce(r.y_spend, 0) > 0 and coalesce(r.y_leads, 0) = 0) as no_lead_day
+         -- Two days in a row with spend and no leads.
+         (r.hv and coalesce(r.y_spend, 0) > 0 and coalesce(r.y_leads, 0) = 0
+               and coalesce(r.d2_spend, 0) > 0 and coalesce(r.d2_leads, 0) = 0) as no_lead_days
   from r
 )
 select f.id, f.name, f.start_date, f.week::int,
@@ -213,20 +222,22 @@ select f.id, f.name, f.start_date, f.week::int,
        coalesce(f.mon_missing, false), coalesce(f.thu_missing, false),
        f.wk_texts, coalesce(f.texts_short, false),
        f.hv, coalesce(f.avg30, 0), coalesce(f.y_leads, 0)::int, coalesce(f.y_spend, 0),
-       (coalesce(f.email_due < f.now_ts, false) or coalesce(f.text_due < f.now_ts, false) or f.no_lead_day),
+       coalesce(f.d2_leads, 0)::int, coalesce(f.d2_spend, 0),
+       (coalesce(f.email_due < f.now_ts, false) or coalesce(f.text_due < f.now_ts, false) or f.no_lead_days),
        (coalesce(f.mon_missing, false) or coalesce(f.thu_missing, false) or coalesce(f.texts_short, false)),
        array_remove(array[
          case when f.email_due < f.now_ts then format('New client (week %s): no email since %s', f.week,
               to_char(f.email_ref at time zone 'America/Denver', 'Dy Mon DD HH12:MI am')) end,
          case when f.text_due < f.now_ts then format('New client (week %s): no text since %s', f.week,
               to_char(f.text_ref at time zone 'America/Denver', 'Dy Mon DD HH12:MI am')) end,
-         case when f.no_lead_day then format('High-volume client: $%s spent yesterday and no leads', round(f.y_spend)) end,
+         case when f.no_lead_days then format('High-volume client: $%s spent over the last 2 days and no leads',
+              round(f.y_spend + f.d2_spend)) end,
          case when f.mon_missing then 'Monday update email not sent' end,
          case when f.thu_missing then 'Thursday update email not sent' end,
          case when f.texts_short then format('Only %s of 2 texts last week', f.wk_texts) end
        ], null)
 from f
-order by 19 desc, 20 desc, f.name
+order by 21 desc, 22 desc, f.name
 $fn$;
 
 revoke all on function public.client_cadence_status(timestamptz) from public, anon;

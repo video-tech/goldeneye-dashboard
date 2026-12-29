@@ -4,6 +4,13 @@
     {
       "date": "2026-12-29",
       "area": "Data",
+      "title": "High-volume red alerts now need 2 days with no leads (draft)",
+      "what": "A high-volume client used to turn red after one day of ad spend with no leads. Now it takes two days in a row, so a single quiet day no longer sets off an alarm.",
+      "action": "Run supabase/sql/client_cadence.sql in the Supabase SQL Editor once the contact feeds are ready."
+    },
+    {
+      "date": "2026-12-29",
+      "area": "Data",
       "title": "Who gets each alert, in one place (draft)",
       "what": "The 'ad pull missing' and 'Meta sync behind' texts were tied to Tenny's number inside the code. They now read who to text from one table, so moving them when Tenny leaves is a single change. Until someone changes it, they still go to Tenny.",
       "action": "Run supabase/sql/notification_routes.sql in the Supabase SQL Editor."
