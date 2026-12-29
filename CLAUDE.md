@@ -2153,6 +2153,22 @@ An append-only log per client of what happened, what was promised and what we're
 - **Tests:** `client_log.test.mjs` (PGlite) runs the file twice and the real `rename_client.sql`, 26 checks, 4 of 4
   breakages caught.
 
+## Client contact cadence (drafted 2026-12-29, branch `client-cadence`, NOT run)
+
+Aidan's contact standards and red-alert rules, agreed 2026-12-28 (Second Brain page "Client Contact Cadence").
+`supabase/sql/client_cadence.sql` adds `client_touchpoints` (one row per email, text or call; keyed on `client_id` only, so
+`rename_client.sql` needs no line) and `client_cadence_status(now)`, one row per active client with `red_alert`, `flagged` and
+plain-English `reasons`. Read only: it sends nothing.
+- **New clients, weeks 1-12** from `contract_start_date` (else `created_at`): email every 24h in weeks 1-4, 48h after; text every
+  48h in weeks 1-8, 72h in weeks 9-12. A window that runs out is a red alert. Sundays don't count (`cadence_add_hours`).
+- **After week 12:** Monday email, Thursday email, two texts a week (Mon-Sat, checked Sunday and Monday). Misses are flags, not red alerts.
+- **High-volume** (1+ lead a day over the last 30 days of `daily_reports`): yesterday with spend and no leads is a red alert.
+- A call resets both clocks and counts as one of the two weekly texts; it never replaces the Monday or Thursday email.
+- Midas Media and Midas Listings are left out by name. High-intent GHL leads are not in this at all.
+- **Nothing fills `client_touchpoints` yet** (planned: the n8n iMessage digest, Gmail sent mail, Pocket, GHL). Until it does, every
+  new client reads as a red alert, so don't wire this to a text or the morning brief before the feeds exist.
+- Tests: `client_cadence.test.mjs` (PGlite) 18 checks, 5 of 5 breakages caught.
+
 ## The ad strategist: a Claude skill (built 2026-12-23)
 
 `.claude/skills/ad-strategist/SKILL.md`, for any client: "what should we do with X's ads". Turn off, scale, leave alone, new ad briefs. Recommends only.
