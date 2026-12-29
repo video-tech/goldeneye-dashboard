@@ -2,6 +2,13 @@
   "_comment": "What's new in Golden Eye, shown in Settings → Updates. Newest first. Written for the people using the dashboard, not as commit messages. Add an entry in the same commit as the change it describes. area: SEO | Reports | Onboarding | Tasks | Security | Data. action: only when something has to be run or deployed before it works.",
   "updates": [
     {
+      "date": "2026-12-29",
+      "area": "Data",
+      "title": "Client contact cadence and red alerts (draft)",
+      "what": "Golden Eye can now work out, for every active client, whether they're behind on emails and texts for their stage (first 12 weeks, or after) and whether a high-volume client had a day with no leads. It gives the reason in plain words. It reads only and sends nothing.",
+      "action": "Run supabase/sql/client_cadence.sql in the Supabase SQL Editor once the contact feeds are ready."
+    },
+    {
       "date": "2026-12-28",
       "area": "Data",
       "title": "Client log for Claude, the bots and the team",
@@ -9,12 +16,12 @@
       "action": "Run supabase/sql/client_log.sql, then re-run supabase/sql/rename_client.sql, in the Supabase SQL Editor."
     },
     {
-    "date": "2026-12-28",
-    "area": "Reports",
-    "title": "Weekly reports describe ads instead of naming them",
-    "what": "A weekly report now says what an ad shows and its headline, not our internal ad name. Copies of the same picture or video are counted together. Videos are described from their preview frame, not watched."
-  },
-  {
+      "date": "2026-12-28",
+      "area": "Reports",
+      "title": "Weekly reports describe ads instead of naming them",
+      "what": "A weekly report now says what an ad shows and its headline, not our internal ad name. Copies of the same picture or video are counted together. Videos are described from their preview frame, not watched."
+    },
+    {
       "date": "2026-12-23",
       "area": "Reports",
       "title": "Ad strategist for any client, in Claude",
