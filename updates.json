@@ -3,6 +3,13 @@
   "updates": [
     {
       "date": "2026-12-30",
+      "area": "Reports",
+      "title": "The client log feeds the weekly report",
+      "what": "Generate Report now lists what the client log has for the report's dates: decisions and updates, promises we kept, promises still open, and anything we're waiting on from the client. Each has a checkbox. Ticked ones go into the report in plain words: what happened in the highlights, open promises under What We're Working On, and a new What We Need From You section for things we're waiting on. Client requests and FYIs are listed but unticked. Notes behind an entry are never sent. If the finished report names our team, a bot or another client, you're warned before sending.",
+      "note": "The client log is empty until the bots or the team start writing to it, so for now the box just says there's nothing logged."
+    },
+    {
+      "date": "2026-12-30",
       "area": "Data",
       "title": "Texts and calls will count toward the contact cadence (draft)",
       "what": "Texts you send clients from your cell, texts KJ sends from GHL, and connected GHL calls can now be logged as client contact, matched by phone number. Only the time and who it went to are sent, never the words.",

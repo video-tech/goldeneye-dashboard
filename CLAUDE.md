@@ -2156,6 +2156,14 @@ An append-only log per client of what happened, what was promised and what we're
   open item, full history only when needed.
 - **Tests:** `client_log.test.mjs` (PGlite) runs the file twice and the real `rename_client.sql`, 26 checks, 4 of 4
   breakages caught.
+- **In the weekly report (2026-12-30, app.js `renderReportClientLog`, `clientLogReportItems`):** Generate Report lists the log's entries
+  for the report's dates with a checkbox each, since the log has no client-safe flag. Ticked by default: decisions and updates in the
+  period, `closed` entries for promises or requests closed in it (highlights), promises still open on the end date (What We're Working
+  On) and waiting-on-client entries still open (a new **What We Need From You** section, built in code from the model's `need_from_you`,
+  falling back to the summaries). Requests, fyi and closed waiting items are listed unticked. A corrected entry shows its correction's
+  wording; corrections never show alone. Only `summary` is read, never `details`. Days are Mountain. `clientLogLeaks` warns when the finished
+  report names the team, a bot or another client (6+ letters, not Midas). The ticked lines are saved in `weekly_report_inputs`. No SQL:
+  admins already read the log. `tests/report-client-log.test.mjs` 45 checks, 4 of 4 breakages caught.
 
 ## Client contact cadence (built 2026-12-29, run 2026-12-30)
 

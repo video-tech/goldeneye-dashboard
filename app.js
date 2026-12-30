@@ -6983,6 +6983,7 @@ window.renderClientReports = async function() {
     // Show the modal
     modal.style.display = 'flex';
     renderLeadsCheck();
+    renderReportClientLog();
 }
 
 // Stock sentences the report model kept ending on ("Let's keep an eye on those changes moving forward"), however the
@@ -7242,6 +7243,17 @@ Treat this period as a fresh starting point. State every number plainly as where
             // until that's set up for this client, and the report reads as it always has.
             const adActivityBlock = await buildReportAdActivityBlock(cSelectedAccount, s, e);
             const leadsCheckBlock = buildLeadsCheckBlock(cSelectedAccount, s, e);
+            // Ticked client log entries (renderReportClientLog). Waiting-on-client ones get their own section, built in code.
+            const logItems = pickedClientLogItems(cSelectedAccount, s, e);
+            const clientLogBlock = buildReportClientLogBlock(logItems);
+            const needItems = logItems.filter(i => i.group === 'need');
+            const NEED_MARKER = '{{NEED_FROM_YOU_BLOCKS}}';
+            const needSectionTemplate = needItems.length ? `
+            [REQUIRED — What We Need From You. Keep this block and its marker exactly; code fills it from "need_from_you":]
+            <tr><td style="height: 24px; font-size: 24px; line-height: 24px;">&nbsp;</td></tr>
+            <tr><td style="background-color: #ffffff; border-radius: 18px; padding: 48px; border: 1px solid #e5e5ea;"><h2 style="font-size: 28px; font-weight: 700; letter-spacing: -0.01em; margin: 0 0 24px 0; color: #1d1d1f;">What We Need From You</h2>
+            ${NEED_MARKER}
+            </td></tr>` : '';
 
             // SEO gets its own required section whenever there's anything to say, decided here
             // rather than left to the model. On 2026-09-14 a report dropped SEO entirely even
@@ -7269,13 +7281,13 @@ Treat this period as a fresh starting point. State every number plainly as where
 
             ${trendBlock}
 
-            ${workBlock}${seoBlock}${adActivityBlock}${leadsCheckBlock}
+            ${workBlock}${seoBlock}${adActivityBlock}${leadsCheckBlock}${clientLogBlock}
 
             MEDIA BUYER'S NOTES:
             "${n || 'No manual notes provided this week. Draw the highlights and action plan from the data above rather than waiting for more.'}"
 
             YOUR TASK:
-            Return ONLY a JSON object with three keys: "email_summary", "html_report" and "working_on".
+            Return ONLY a JSON object with the keys "email_summary", "html_report" and "working_on"${needItems.length ? ', plus "need_from_you"' : ''}.
 
             RULES FOR "working_on" (this becomes the What We're Working On section; code builds it):
             - An array of items, each {"headline": "...", "details": "...", "covers": ["..."]}.
@@ -7290,7 +7302,8 @@ Treat this period as a fresh starting point. State every number plainly as where
               bookkeeping.
             - Never invent specifics a task doesn't imply. Explaining why it helps is fine, but
               don't add numbers, results or promises that aren't in the task, the data or the notes.
-            - What goes in: EVERY item from PLANNED FOR NEXT WEEK, then any specific next step from the
+            - What goes in: EVERY item from PLANNED FOR NEXT WEEK, then every STILL TO DO FOR THEM item from the
+              client log (when that list appears above), then any specific next step from the
               media buyer's notes. Nothing else: our internal task list is deliberately not given to you,
               so never guess at other work. Related items can share one entry.
             - "covers": the exact text of each PLANNED FOR NEXT WEEK item the entry covers, copied
@@ -7313,7 +7326,17 @@ Treat this period as a fresh starting point. State every number plainly as where
             - "EACH AD THIS PERIOD" is for pointing out the best and worst performers, not for listing
               every ad.
 
-            ` : ''}THE MEDIA BUYER'S NOTES WIN — follow this exactly:
+            ` : ''}${clientLogBlock ? `FROM OUR CLIENT LOG — only because that block appears above:
+            - These are our team's own notes, in shorthand. Rewrite each one for the client in plain words. Never paste one.
+            - WHAT HAPPENED items are real events of this period: use the most useful ones in the highlights or the
+              email note. They are facts we were told; never add a number, date, cause or result they don't give.
+            - Never name anyone on our team, any bot or tool, or anyone at another business. Say "we" and "you".
+            - Never mention prices, invoices, refunds or anything about billing, even if an item does.
+            ${needItems.length ? `- "need_from_you": an array with one entry per WHAT WE NEED FROM THEM item, each
+              {"headline": "...", "details": "..."}: a few words saying what we need, then one friendly sentence on why it
+              helps them. Keep the ${NEED_MARKER} marker exactly where it is in the template.
+            ` : ''}
+` : ''}THE MEDIA BUYER'S NOTES WIN — follow this exactly:
             - The notes are written by the person running the account, and they know things the data
               above doesn't. Every specific fact or number in the notes goes into the report,
               EXACTLY as written: counts, dollar amounts, clicks, impressions, AI mentions, anything.
@@ -7433,7 +7456,7 @@ Treat this period as a fresh starting point. State every number plainly as where
             <tr><td style="height: 24px; font-size: 24px; line-height: 24px;">&nbsp;</td></tr>
             <tr><td style="background-color: #ffffff; border-radius: 18px; padding: 48px; border: 1px solid #e5e5ea;"><h2 style="font-size: 28px; font-weight: 700; letter-spacing: -0.01em; margin: 0 0 24px 0; color: #1d1d1f;">What We're Working On</h2>
             ${WORKING_ON_MARKER}
-            </td></tr>
+            </td></tr>${needSectionTemplate}
             </table></td></tr></table></body></html>
             `;
 
@@ -7467,9 +7490,20 @@ Treat this period as a fresh starting point. State every number plainly as where
                         const k = todoKey(t);
                         return !covers.some(c => c === k || c.includes(k) || k.includes(c));
                     });
+                    // What We Need From You, only when waiting-on-client entries were ticked. If the model returns none, the
+                    // log's own summaries are used, and the retry below asks for them first.
+                    const needList = (Array.isArray(parsed?.need_from_you) ? parsed.need_from_you : [])
+                        .map(i => typeof i === 'string' ? { headline: i } : i)
+                        .filter(i => i && String(i.headline || '').trim());
+                    const needUse = needList.length ? needList : needItems.map(i => ({ headline: i.summary }));
+                    const needBlocks = needUse.map((i, k) => workingOnBlock(String(i.headline).trim(), String(i.details || '').trim(), k === needUse.length - 1)).join('');
+                    let finalHtml = html.split(WORKING_ON_MARKER).join(blocks);
+                    if (needItems.length) finalHtml = finalHtml.split(NEED_MARKER).join(needBlocks);
                     return {
-                        report: { ...parsed, html_report: html.split(WORKING_ON_MARKER).join(blocks) },
+                        report: { ...parsed, html_report: finalHtml },
                         hasMarker: html.includes(WORKING_ON_MARKER),
+                        hasNeedMarker: !needItems.length || html.includes(NEED_MARKER),
+                        needShort: needItems.length > 0 && needList.length < needItems.length,
                         uncovered
                     };
                 };
@@ -7488,7 +7522,9 @@ Treat this period as a fresh starting point. State every number plainly as where
                         missing: [
                             ...facts.filter(x => !out.includes(x)),
                             ...f.uncovered.map(t => `the to-do "${t}"`),
-                            ...(f.hasMarker ? [] : ['the What We\'re Working On section'])
+                            ...(f.hasMarker ? [] : ['the What We\'re Working On section']),
+                            ...(f.hasNeedMarker ? [] : [`the ${NEED_MARKER} marker`]),
+                            ...(f.needShort ? [`one "need_from_you" entry for each of the ${needItems.length} WHAT WE NEED FROM THEM items`] : [])
                         ]
                     };
                 };
@@ -7507,6 +7543,12 @@ Treat this period as a fresh starting point. State every number plainly as where
                     }
                 }
                 const result = finalized.report;
+                // Team, bot or other-client names in a report that used the client log: a warning, never a silent send
+                if (logItems.length) {
+                    const plain = `${result.email_summary || ''} ${String(result.html_report || '').replace(/<[^>]+>/g, ' ')}`;
+                    const leaks = clientLogLeaks(plain, cSelectedAccount, globalClientsData.map(c => c.name));
+                    if (leaks.length) alert(`Check before sending: the report names ${leaks.join(', ')}. The client log is written for us, so edit that out with Edit.`);
+                }
                 if (missing.length) {
                     alert(`Heads up: the report still leaves out these items from your notes or next week's to-dos: ${missing.join(', ')}.\n\nAdd them with Edit before sending.`);
                 }
@@ -7527,7 +7569,8 @@ Treat this period as a fresh starting point. State every number plainly as where
                     // column: the client portal reads that table with select('*'). See
                     // supabase/sql/weekly_report_inputs.sql. A failure here must not lose the
                     // report itself, which is already saved.
-                    const typedInput = [n, plannedTodos.length ? `Next week's to-dos:\n${plannedTodos.map(t => `- ${t}`).join('\n')}` : '']
+                    const typedInput = [n, plannedTodos.length ? `Next week's to-dos:\n${plannedTodos.map(t => `- ${t}`).join('\n')}` : '',
+                        logItems.length ? `From the client log:\n${logItems.map(i => `- ${i.kind}: ${i.summary}`).join('\n')}` : '']
                         .filter(Boolean).join('\n\n');
                     if (typedInput && saved?.id != null) {
                         const { error: notesErr } = await supabaseClient.from('weekly_report_inputs')
@@ -8099,6 +8142,158 @@ function buildLeadsCheckBlock(clientName, s, e) {
     return `\n\nLEADS CROSS-CHECK (for accuracy, not a headline): the client's own CRM (GHL) shows ${f.ghl} contacts tagged as leads for these dates; the daily pull above shows ${f.ge}. The daily pull's figure is the report's lead count. Do not mention the CRM count unless the notes ask about it.`;
 }
 window.addLeadTag = addLeadTag;
+
+// ---------------------------------------------------------------------------------------------
+// Client log in the weekly report (2026-12-30). Aidan's client_log (supabase/sql/client_log.sql) holds what happened, what we
+// promised and what we're waiting on, written by the team and the bots. The report pop-up lists the entries that fit the
+// report's dates with a checkbox each, because the log has no "safe for the client" flag: the person writing the report
+// decides. Only the ticked summaries reach the model; `details`, fyi and correction text never do.
+//   - decisions, updates and promises or requests closed in the period -> highlights ("what happened")
+//   - promises still open -> What We're Working On
+//   - waiting on the client, still open -> a new "What We Need From You" section, built in code
+// Requests the client made and fyi entries are listed unticked. A corrected entry is replaced by its correction.
+// ---------------------------------------------------------------------------------------------
+const CLIENT_LOG_KIND = {
+    decision: 'Decision', update: 'Update', promise: 'We promised', request: 'They asked',
+    waiting_on_client: 'Waiting on them', fyi: 'FYI', closed: 'Done'
+};
+const CLIENT_LOG_GROUPS = [
+    ['happened', 'What happened'], ['promise', 'Still to do for them'], ['need', 'What we need from them'], ['other', 'Not used unless ticked']
+];
+// Names that must never reach a client: our team, the bots and the tools. Same list as delegation/leak_guard.js.
+const CLIENT_LOG_TEAM_WORDS = ['KJ', 'Khaila', 'Kyla', 'Tenny', 'Aidan', 'Claude', 'Grok', 'Grokbot', 'Omnia', 'Phylax', 'ChatGPT', 'virtual assistant', 'VA'];
+
+function clientLogReportItems(rows, startYmd, endYmd) {
+    const all = Array.isArray(rows) ? rows : [];
+    const byId = new Map(all.map(r => [String(r.id), r]));
+    const closedBy = new Map(), correctedBy = new Map();
+    all.forEach(r => {
+        if (r.closes_entry_id == null) return;
+        const target = String(r.closes_entry_id);
+        const map = r.entry_type === 'correction' ? correctedBy : r.entry_type === 'closed' ? closedBy : null;
+        if (!map) return;
+        const prev = map.get(target);
+        if (!prev || String(r.created_at) > String(prev.created_at)) map.set(target, r);
+    });
+    const day = (r) => adFactsDenverDay(r.created_at);
+    const inRange = (r) => { const d = day(r); return d >= startYmd && d <= endYmd; };
+    const upToEnd = (r) => day(r) <= endYmd;
+    const isOpen = (id) => { const c = closedBy.get(String(id)); return !c || day(c) > endYmd; };
+    const items = [];
+    for (const r of all) {
+        const type = r.entry_type;
+        if (type === 'correction') continue;
+        if (correctedBy.has(String(r.id))) {
+            // Replaced: the correction's wording stands in for it, under the original's kind and the correction's date
+            const c = correctedBy.get(String(r.id));
+            if (type === 'closed') continue;
+            items.push(...clientLogItemFor({ ...r, summary: c.summary, created_at: c.created_at }));
+            continue;
+        }
+        items.push(...clientLogItemFor(r));
+    }
+    function clientLogItemFor(r) {
+        const type = r.entry_type;
+        const base = { id: String(r.id), kind: CLIENT_LOG_KIND[type] || type, date: day(r), summary: String(r.summary || '').trim() };
+        if (!base.summary) return [];
+        if (type === 'decision' || type === 'update') return inRange(r) ? [{ ...base, group: 'happened', on: true }] : [];
+        if (type === 'closed') {
+            const target = byId.get(String(r.closes_entry_id));
+            if (!target || !['promise', 'request', 'waiting_on_client'].includes(target.entry_type) || !inRange(r)) return [];
+            return [{ ...base, group: target.entry_type === 'waiting_on_client' ? 'other' : 'happened', on: target.entry_type !== 'waiting_on_client' }];
+        }
+        if (type === 'promise') return upToEnd(r) && isOpen(r.id) ? [{ ...base, group: 'promise', on: true }] : [];
+        if (type === 'waiting_on_client') return upToEnd(r) && isOpen(r.id) ? [{ ...base, group: 'need', on: true }] : [];
+        if (type === 'request' || type === 'fyi') return inRange(r) ? [{ ...base, group: 'other', on: false }] : [];
+        return [];
+    }
+    return items.sort((a, b) => a.date.localeCompare(b.date) || (Number(a.id) - Number(b.id)) || a.id.localeCompare(b.id));
+}
+
+// Words from our team or another client's name in text going to the client. Whole words. Client names shorter than 6
+// letters ("test") would match ordinary words, and Midas is us, so neither is checked.
+function clientLogLeaks(text, clientName, otherClients) {
+    const t = String(text || '');
+    const found = [];
+    const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    for (const w of CLIENT_LOG_TEAM_WORDS) {
+        if (new RegExp('(^|[^A-Za-z0-9])' + esc(w) + '([^A-Za-z0-9]|$)', w.length <= 3 ? '' : 'i').test(t)) found.push(w);
+    }
+    const self = normalize(clientName || '');
+    for (const name of otherClients || []) {
+        const n = String(name || '').trim();
+        if (normalize(n).length < 6 || normalize(n) === self || /^midas/i.test(n)) continue;
+        if (new RegExp('(^|[^A-Za-z0-9])' + esc(n).replace(/\s+/g, '\\s+') + '([^A-Za-z0-9]|$)', 'i').test(t)) found.push(n);
+    }
+    return [...new Set(found)];
+}
+
+let clientLogToken = 0;
+let clientLogFacts = null;   // { client, start, end, items } for the dates the box was drawn for
+
+async function renderReportClientLog() {
+    const box = document.getElementById('rpt-client-log');
+    if (!box) return;
+    const my = ++clientLogToken;
+    clientLogFacts = null;
+    if (currentUserRole !== 'admin' || cSelectedAccount === 'ALL') { box.style.display = 'none'; return; }
+    const client = globalClientsData.find(c => normalize(c.name) === normalize(cSelectedAccount));
+    if (!client?.id) { box.style.display = 'none'; return; }
+    const { s, e } = dateRangeFor(cDateRange, cCustomStart, cCustomEnd);
+    const start = adFactsYmd(s), end = adFactsYmd(e);
+    let rows;
+    try {
+        const { data, error } = await supabaseClient.from('client_log')
+            .select('id, created_at, entry_type, summary, closes_entry_id')
+            .eq('client_id', client.id).order('created_at', { ascending: false }).limit(1000);
+        if (error) throw error;
+        rows = data || [];
+    } catch (err) {
+        // No table yet, or no access: the report works exactly as before
+        if (my === clientLogToken) box.style.display = 'none';
+        return;
+    }
+    if (my !== clientLogToken) return;
+    const items = clientLogReportItems(rows, start, end);
+    clientLogFacts = { client: client.name, start, end, items };
+    box.style.display = '';
+    if (!items.length) {
+        box.innerHTML = `<div class="ge-label mb-1">Client log</div><div style="font-size:12px; color:var(--t3);">Nothing in the client log for these dates.</div>`;
+        return;
+    }
+    let html = `<div class="ge-label mb-1">Client log · ${escapeAttr(start)} to ${escapeAttr(end)}</div>
+        <div style="font-size:11.5px; color:var(--t3); margin-bottom:6px;">Ticked entries go into the report, reworded for the client. Untick anything the client shouldn't hear.</div>`;
+    for (const [group, label] of CLIENT_LOG_GROUPS) {
+        const list = items.filter(i => i.group === group);
+        if (!list.length) continue;
+        html += `<div class="ge-label" style="margin-top:8px; font-size:10.5px;">${escapeAttr(label)}</div>`;
+        html += list.map(i => `<label style="display:flex; gap:8px; align-items:flex-start; padding:4px 0; border-top:1px solid var(--line); cursor:pointer;">
+            <input type="checkbox" class="rpt-log-pick" data-log-id="${escapeAttr(i.id)}" data-log-group="${escapeAttr(i.group)}"${i.on ? ' checked' : ''} style="margin-top:3px;">
+            <span style="font-size:12.5px; color:var(--t2);"><span style="color:var(--t3); font-size:11px;">${escapeAttr(i.kind)} · ${escapeAttr(i.date)}</span><br>${escapeAttr(i.summary)}</span></label>`).join('');
+    }
+    box.innerHTML = html;
+}
+
+// The ticked entries, only when the box was drawn for this client and these dates
+function pickedClientLogItems(clientName, s, e) {
+    const f = clientLogFacts;
+    if (!f || normalize(f.client) !== normalize(clientName) || f.start !== adFactsYmd(s) || f.end !== adFactsYmd(e)) return [];
+    const ticked = new Set([...document.querySelectorAll('#rpt-client-log .rpt-log-pick')].filter(b => b.checked).map(b => b.dataset.logId));
+    return f.items.filter(i => ticked.has(i.id));
+}
+
+function buildReportClientLogBlock(items) {
+    if (!items.length) return '';
+    const line = (i) => `- ${i.summary.replace(/\s+/g, ' ')}`;
+    const happened = items.filter(i => i.group === 'happened' || i.group === 'other');
+    const promises = items.filter(i => i.group === 'promise');
+    const need = items.filter(i => i.group === 'need');
+    let out = `\n\nFROM OUR CLIENT LOG (notes our team wrote for ourselves; facts only, in our own shorthand):`;
+    if (happened.length) out += `\nWHAT HAPPENED THIS PERIOD:\n${happened.map(line).join('\n')}`;
+    if (promises.length) out += `\nSTILL TO DO FOR THEM (each one goes into "working_on"):\n${promises.map(line).join('\n')}`;
+    if (need.length) out += `\nWHAT WE NEED FROM THEM (each one goes into "need_from_you"):\n${need.map(line).join('\n')}`;
+    return out;
+}
 
 // ---------------------------------------------------------------------------------------------
 // Activity panel on a client's Ads tab (admin only): what changed in the account, who did it and
