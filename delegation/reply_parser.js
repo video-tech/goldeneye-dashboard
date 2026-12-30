@@ -269,7 +269,7 @@ function describe(parsed, titles) {
   for (const m of parsed.missed) lines.push(`Added as a new draft: ${m}.`);
   for (const l of parsed.source) lines.push(`Sending the source for ${l}.`);
   if (parsed.unclear.length) lines.push(`Not sure about: ${parsed.unclear.join(' / ')}. Those stay as they were. Reply again for them.`);
-  lines.push('Reply undo within 10 minutes to reverse this.');
+  lines.push('Reply undo within 30 minutes to reverse this.');
   return lines.join('\n');
 }
 

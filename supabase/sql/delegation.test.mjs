@@ -117,6 +117,8 @@ async function run(srcs = {}) {
     r.listNeedsSecret = refused;
     await db.query(`select task_desk_list($1)`, [secret]);
     r.markedSent = (await q(db, `select sent_at from morning_lists where list_date = $1::date`, [day]))[0].sent_at !== null;
+    const cur = (await q(db, `select task_desk_current($1) j`, [secret]))[0].j;
+    r.currentList = cur.date === day && cur.labels.includes('1') && cur.labels.includes('C1');
     const item = (l) => L3.items.find((i) => i.label === l);
     const parsed = { actions: [
         { label: '1', action: 'approve', owner: 'kj', due: '2027-01-01' },

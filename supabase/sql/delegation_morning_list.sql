@@ -359,6 +359,22 @@ begin
 end
 $fn$;
 
+-- The most recent list that was sent, for the reply parser (labels, and which were already answered). Builds nothing.
+create or replace function public.task_desk_current(p_secret text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $fn$
+begin
+  perform task_desk_check_secret(p_secret);
+  return coalesce((select jsonb_build_object('date', list_date, 'labels', (select coalesce(jsonb_agg(i -> 'label'), '[]'::jsonb) from jsonb_array_elements(items) i),
+                                             'answered', to_jsonb(answered))
+                   from morning_lists where sent_at is not null order by list_date desc limit 1),
+                  jsonb_build_object('date', null, 'labels', '[]'::jsonb, 'answered', '[]'::jsonb));
+end
+$fn$;
+
 -- p_parsed is the parser's output: {actions, unclear, undo, missed, why, source}. The reply is matched to the most recent
 -- list that was sent, so a late answer to yesterday's list applies to yesterday's items.
 create or replace function public.task_desk_reply(p_raw text, p_parsed jsonb, p_secret text default null)
@@ -449,6 +465,8 @@ revoke all on function public.task_desk_list(text, boolean) from public;
 revoke all on function public.task_desk_reply(text, jsonb, text) from public;
 grant execute on function public.task_desk_list(text, boolean) to anon, authenticated;
 grant execute on function public.task_desk_reply(text, jsonb, text) to anon, authenticated;
+revoke all on function public.task_desk_current(text) from public;
+grant execute on function public.task_desk_current(text) to anon, authenticated;
 
 commit;
 
