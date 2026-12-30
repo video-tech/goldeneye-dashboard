@@ -462,6 +462,18 @@ async function saveIdeasState(db: any, clientName: string, patch: Record<string,
     if (error) console.error(`seo_sync_state (content_ideas) upsert failed for ${clientName}:`, error.message);
 }
 
+// The monthly content-ideas run read its "already ran this month" state with loadState(), which only exists in seo-sync's
+// index.ts, so every run since it shipped failed with "loadState is not defined" (seen in seo_sync_state 2026-12-30).
+async function loadState(db: any, clientName: string, source: string) {
+    const { data } = await db
+        .from("seo_sync_state")
+        .select("*")
+        .eq("client_name", clientName)
+        .eq("source", source)
+        .maybeSingle();
+    return data;
+}
+
 async function loadContentIdeaClients(db: any, only?: string) {
     const { data, error } = await db.from("clients").select("name, seranking_site_id");
     if (error) throw new Error(`clients: ${error.message}`);

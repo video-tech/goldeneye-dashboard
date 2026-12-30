@@ -4,6 +4,41 @@
     {
       "date": "2026-12-30",
       "area": "Data",
+      "title": "Texts and calls will count toward the contact cadence (draft)",
+      "what": "Texts you send clients from your cell, texts KJ sends from GHL, and connected GHL calls can now be logged as client contact, matched by phone number. Only the time and who it went to are sent, never the words.",
+      "action": "Run supabase/sql/touchpoint_contact_feed.sql, then turn on the two Client Contact Log workflows in n8n."
+    },
+    {
+      "date": "2026-12-30",
+      "area": "Data",
+      "title": "One list of what's wrong and what to do (draft)",
+      "what": "Golden Eye can now list every problem it knows about in one place, each with the fix: missed client contact, a missing ad pull, Meta or SEO sync errors, failed scheduled jobs, a missing morning audit. Claude can read it, and a twice-a-day email to info@ lets Phylax see it.",
+      "action": "Run supabase/sql/ops_alerts.sql, then turn on Golden Eye alerts to info@ in n8n."
+    },
+    {
+      "date": "2026-12-30",
+      "area": "Tasks",
+      "title": "The morning approval list and task finder (draft)",
+      "what": "The back end of the task system: new to-dos found in your texts and email wait in a private holding pen, the Task Desk texts you a numbered list at 6:45, and you answer in one line. Projects follow Option C. The PANDEN investor login never sees any of it.",
+      "action": "Run delegation_holding_pen.sql, delegation_projects.sql, delegation_morning_list.sql and delegation_intake.sql in that order. The Task Desk workflows wait for the number's texting registration."
+    },
+    {
+      "date": "2026-12-30",
+      "area": "Reports",
+      "title": "Monday and Thursday client update drafts (draft)",
+      "what": "Golden Eye can draft each pilot client's Monday and Thursday update from their client-facing tasks, check it for anything that shouldn't go to a client, and leave it in info@'s Gmail drafts. Nothing is sent until you answer U yes.",
+      "action": "Run supabase/sql/client_updates.sql and pick the pilot clients."
+    },
+    {
+      "date": "2026-12-30",
+      "area": "SEO",
+      "title": "Content ideas fixed",
+      "what": "The monthly content ideas pull had been failing for every SEO client with a code error. It's fixed.",
+      "action": "Deploy seranking-sync."
+    },
+    {
+      "date": "2026-12-30",
+      "area": "Data",
       "title": "Client emails will count toward the contact cadence (draft)",
       "what": "Every email info@ sends a client can now be logged as a client contact, so the cadence knows when each client last heard from us. It matches clients by their email address or company domain, and only the time and recipients are sent, never the email itself.",
       "action": "Run supabase/sql/touchpoint_email_feed.sql, add the Golden Eye touchpoint secret in n8n, then turn on Client Contact Log: sent email."

@@ -2171,7 +2171,7 @@ plain-English `reasons`. Read only: it sends nothing.
   new client reads as a red alert, so don't wire this to a text or the morning brief before the feeds exist.
 - Tests: `client_cadence.test.mjs` (PGlite) 19 checks, 6 of 6 breakages caught.
 
-### Feed 1: info@ sent mail (drafted 2026-12-30, branch `touchpoint-feeds`, NOT run)
+### Feed 1: info@ sent mail (built 2026-12-30, SQL run 2026-12-30, workflow off)
 
 `supabase/sql/touchpoint_email_feed.sql` adds `log_sent_emails(messages, secret)` and `touchpoint_excluded_addresses` (seeded with Dan's
 alpha@). The n8n workflow **"Client Contact Log: sent email"** (`nJqIWAMOr7rfgSOa`, on Aidan's Mac, **off**) reads info@ sent mail every 30 min
@@ -2186,6 +2186,71 @@ alpha@). The n8n workflow **"Client Contact Log: sent email"** (`nJqIWAMOr7rfgSO
 - **Order:** run the SQL, read the secret once in the SQL Editor, create the credential, run the workflow by hand, then switch it on.
 - Tests: `touchpoint_email_feed.test.mjs` (PGlite, runs the real `client_cadence.sql`) 21 checks, 6 of 6 breakages caught.
 
+### Feed 2: texts and calls (drafted 2026-12-30, branch `touchpoint-feeds`, NOT run)
+
+`supabase/sql/touchpoint_contact_feed.sql` adds `log_contact_events(events, secret)` (same Vault secret and excluded list as feed 1; seeds
+Dan's cell as excluded). An event is `{id, at, channel text|call, source imessage|ghl|phone, handles}`; a phone matches on its last 10
+digits against `client_contacts.phone` or `client_profiles.business_phone`, an email only exactly (no domain matching here). Two n8n
+workflows on the Mac, both **off**: **"Client Contact Log: texts from my cell"** (`PZw8OBmD9k2WcrRV`, BlueBubbles sent texts, `where
+message.is_from_me = 1` checked live 2026-12-30; drops tapbacks, group events, the wife and PANDEN - Pack) and **"Client Contact Log: GHL
+texts and calls"** (`2OnwGthaYSP41e8C`, the 100 most recent Midas conversations; manual outbound SMS only, `source` workflow/campaign/
+bulk_actions/api skipped; connected calls either direction; skips the CEO and Task Desk threads). The GHL one needs a credential
+"GHL Midas read-only token" (a Private Integration token, conversations and contacts read). Tests: `touchpoint_contact_feed.test.mjs` 18, 6 of 6.
+
+## Ops alerts: one list for Claude and the bots (drafted 2026-12-30, NOT run)
+
+`supabase/sql/ops_alerts.sql`: `ops_alerts(now)` returns severity (red, flag, system), area, client, what, what to do, since. It gathers
+the cadence (lines marked provisional until a feed has logged in the last 14 days), the pull check after 10:00 MT and the meta-sync check
+after 9:00 (both dry runs), meta-sync and SEO sync errors for active clients, onboarding clients not found once in our Midas GHL, ghl-account
+errors, cron jobs failed in 24 h, no morning audit card by 10:30 on weekdays, and a contact feed gone quiet. Each check is its own block, so
+one failure is reported instead of hiding the rest. Admins in the app; the SQL Editor and Claude's read-only role can call it (granted to
+`supabase_read_only_user` when that role exists). `ops_alerts_for_bots(secret)` returns it as JSON for the n8n **"Golden Eye alerts to
+info@"** (`U3o1mbjSqKmiUFYz`, 7:10am and 11:40am, off), which leaves provisional lines out and emails nothing when the list is empty.
+Phylax reads info@. Tests: `ops_alerts.test.mjs` 24, 6 of 6. First real finds (2026-12-30): content ideas failing on all three SEO clients
+("loadState is not defined", fixed in `seranking-sync/index.ts` on this branch, needs a deploy), Caliber's Search Console 403, 5 clients'
+meta-sync access, Red Valley and Freebird missing from our Midas GHL.
+
+## The delegation system: capture, approve, delegate (drafted 2026-12-30, branch `touchpoint-feeds`, NOT run)
+
+The plan is the Claude Doc "Midas Media task capture, approval and delegation system: plan" (FY2Kb1zA5mSP1fu4YEXhaB). Aidan's decisions:
+Option C projects, the PANDEN investor login sees none of it, KJ and Khaila stay admins, closes stay proposals, twice-a-day sheet writes.
+Run order (each re-runnable, plain ASCII): `delegation_holding_pen.sql` (M1) -> `delegation_projects.sql` (M2) -> `delegation_morning_list.sql`
+-> `client_updates.sql` -> `delegation_intake.sql`. None needs a `rename_client.sql` line: new tables key on `client_id`.
+- **M1, holding pen** (admins only): `intake_messages` (text cut to an md5 after 30 days by `purge_old_intake_text()`), `task_inbox`
+  (T-1001 keys from `next_task_key()`, unique on bundle_hash + finder_version, a sensitive tag forces owner aidan), `task_decisions`,
+  `notifications_log` (unique key, so a retry can't send twice), `model_runs`, `corrections`, `task_types` (the a/b/c buckets, seeded),
+  `task_trust`, `kb_pages`, `sheet_mirror`, `connection_health`.
+- **M2, projects**: `projects` (seeded: an Account project, Live, per active client; Onboarding, Build, for clients in Onboarding); new
+  nullable `tasks` columns (`task_key`, `project_id`, `owner`, `executor`, `client_title`, `client_reportable`, `approved_at`, `approved_via`,
+  `ready_for_review_at`, `review_required`, `score_factors`); check `tasks_system_rows_private` (a task with a task_key is never
+  client_visible, so the portal and client-summary can't show one); `task_internal`, `task_sources`; and "Admin and Investor Task Access"
+  re-created so alpha@ keeps every existing task but never one with a task_key. Status values are unchanged: approved copies start
+  Not Started. **An admin ticking "show to client" on a system task will now get a check error; that is intended.**
+- **Morning list**: `build_morning_list(date)` (A = red client-contact alerts, numbered drafts by score, at most 12 plus a "+N more" line,
+  C/P/E, the U line), first build of a day auto-holds under-30 non-client-facing drafts for Friday and holds anything skipped 3 times;
+  `apply_morning_reply` logs each change with the row before it so `undo_morning_reply` can restore it within 30 minutes; n8n calls
+  `task_desk_list`, `task_desk_current`, `task_desk_reply` behind their own Vault secret `task_desk_secret`; `copy_approved_to_goldeneye()` is
+  the shadow copy (not scheduled). Tests: `delegation.test.mjs` 37, 10 of 10.
+- **Reply grammar**: `delegation/reply_parser.js` (plan section 7, plain code, never guesses; hold words are tmrw/tomorrow/later/next
+  week/"hold <day>", a weekday or date alone is a due date, which resolves the plan's overlap). 48 checks, 6 of 6. The n8n copy in
+  "Task Desk: replies" was run on a pinned reply and matched the repo's output exactly.
+- **Task Desk workflows** (off; need A2P on (385) 521-8015): **"Task Desk: morning list"** (`Y6FfJ9ytXZL7jL2R`, weekdays 6:45) and
+  **"Task Desk: replies"** (`eEsD016iGICQfozS`, every 2 min, one reply at a time, only inbound texts *to* +13855218015 *from* Aidan's cell).
+  The Client Reply Assistant reads only texts to the CEO number (`m.to === fromNumber`, checked in its code), so the two can't collide.
+  Credentials: "Golden Eye Task Desk secret" (`x-task-desk-secret`) and "GHL Midas token (Task Desk)" (conversations read + message write).
+- **Client updates**: `client_updates.sql` (`clients.updates_enabled` default false, `clients.timezone`, `client_update_drafts`); facts come
+  only from client_visible tasks or reportable system tasks' `client_title`, plus their own 7-day leads and spend; notes go only to the leak
+  guard (`delegation/leak_guard.js`, 17 checks). "U yes [except X]" approves through the morning list. n8n **"Client updates: Monday and
+  Thursday drafts"** (`tT1soc27WNCAOWj6`, makes Gmail drafts only) and **"Client updates: send approved"** (`381S1Q3QWTQVYgBX`, 8:30am-8pm
+  client time, Gmail drafts.send). Both off. Tests: `client_updates.test.mjs` 18, 5 of 5.
+- **Task finder**: `delegation_intake.sql` (`log_intake_messages`, `intake_bundles`, `file_task_drafts` with the word-for-word quote check,
+  `delegation_score()` from the plan's section 6 factors, messages over 12 h old capped at 74). n8n **"Task Feed"** (`yqP4mabu5ERyOWYb`,
+  iMessage, VA WhatsApp, info@ inbox, digest exclusions on the Mac; **run the wife test before switching it on**) and **"Task Finder"**
+  (`N5F8EBYZXJsfIPj1`, Haiku first pass, Opus writer). Both off. Tests: `delegation_intake.test.mjs` 15, 5 of 5.
+- **Not built**: the router to KJ and Khaila (waits on WhatsApp), the To-Do List sink (a scheduled Claude run at 9:30 and 2:30 that reads
+  approved `task_inbox` rows through the read-only connector and appends rows tagged [T-xxxx]; prompt in the overnight handoff doc), Pocket
+  and Zoom listeners, the second brain index, the board's Ready for Review column, and trust promotion.
+
 ## Who gets each alert: notification_routes (built 2026-12-29, run 2026-12-30)
 
 `supabase/sql/notification_routes.sql`: `daily_pull_check()` and `meta_sync_check()` had Tenny's number written in as a constant, and he
@@ -2195,6 +2260,7 @@ keeps its country code). Nobody reachable means nothing is sent and the result s
 - **Running it changes nothing noticeable:** both routes start as `{Tenny}`, and the two functions are generated from the repo files, which
   matched the live functions byte for byte on 2026-12-29 (md5 of `prosrc`). Only who-gets-it changed. A dry run now also shows `to`.
 - **Moving an alert:** `update notification_routes set recipients = array['Aidan'] where alert_key in ('daily_pull_check','meta_sync_check');`
+  `supabase/sql/alerts_to_aidan.sql` (drafted 2026-12-30, NOT run, needs Aidan's OK) does that and switches Tenny's admin_alert_recipients row off.
 - **Not moved here:** the morning audit text and client request alerts still use `admin_alert_recipients` (Settings -> Notifications).
 - Second Brain page "Notifications: Who Gets What" lists every alert that goes out today and the planned ones.
 - Tests: `notification_routes.test.mjs` runs the real pull and sync check files, then this file twice, 10 checks, 3 of 3 breakages caught.
