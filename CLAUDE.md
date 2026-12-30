@@ -2153,7 +2153,7 @@ An append-only log per client of what happened, what was promised and what we're
 - **Tests:** `client_log.test.mjs` (PGlite) runs the file twice and the real `rename_client.sql`, 26 checks, 4 of 4
   breakages caught.
 
-## Client contact cadence (drafted 2026-12-29, branch `client-cadence`, NOT run)
+## Client contact cadence (built 2026-12-29, run 2026-12-30)
 
 Aidan's contact standards and red-alert rules, agreed 2026-12-28 (Second Brain page "Client Contact Cadence").
 `supabase/sql/client_cadence.sql` adds `client_touchpoints` (one row per email, text or call; keyed on `client_id` only, so
@@ -2171,7 +2171,7 @@ plain-English `reasons`. Read only: it sends nothing.
   new client reads as a red alert, so don't wire this to a text or the morning brief before the feeds exist.
 - Tests: `client_cadence.test.mjs` (PGlite) 19 checks, 6 of 6 breakages caught.
 
-## Who gets each alert: notification_routes (drafted 2026-12-29, branch `client-cadence`, NOT run)
+## Who gets each alert: notification_routes (built 2026-12-29, run 2026-12-30)
 
 `supabase/sql/notification_routes.sql`: `daily_pull_check()` and `meta_sync_check()` had Tenny's number written in as a constant, and he
 leaves around 2027-01-01. Now each asks `notification_recipients('<alert>')`, which reads `notification_routes` (alert key -> names) and
