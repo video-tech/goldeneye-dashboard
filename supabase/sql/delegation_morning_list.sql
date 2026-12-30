@@ -238,6 +238,13 @@ begin
       continue;
     end if;
     if v_item ->> 'kind' = 'updates' then
+      if v_action = 'send_updates' then
+        begin   -- client_updates.sql adds approve_client_updates(); before it runs, the decision is only logged
+          execute 'select approve_client_updates($1)'
+            using coalesce(array(select jsonb_array_elements_text(coalesce(a -> 'except', '[]'::jsonb))), '{}'::text[]);
+        exception when undefined_function then null;
+        end;
+      end if;
       insert into task_decisions (task_key, list_date, item_label, raw_reply, parsed, action, channel, reply_id)
       values (null, p_date, 'U', p_raw, a, case when v_action = 'send_updates' then 'send_updates' else 'reject' end, p_channel, v_reply);
       v_done := v_done || jsonb_build_array('U');
