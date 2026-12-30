@@ -2,6 +2,13 @@
   "_comment": "What's new in Golden Eye, shown in Settings → Updates. Newest first. Written for the people using the dashboard, not as commit messages. Add an entry in the same commit as the change it describes. area: SEO | Reports | Onboarding | Tasks | Security | Data. action: only when something has to be run or deployed before it works.",
   "updates": [
     {
+      "date": "2026-12-30",
+      "area": "Data",
+      "title": "Client emails will count toward the contact cadence (draft)",
+      "what": "Every email info@ sends a client can now be logged as a client contact, so the cadence knows when each client last heard from us. It matches clients by their email address or company domain, and only the time and recipients are sent, never the email itself.",
+      "action": "Run supabase/sql/touchpoint_email_feed.sql, add the Golden Eye touchpoint secret in n8n, then turn on Client Contact Log: sent email."
+    },
+    {
       "date": "2026-12-29",
       "area": "Data",
       "title": "High-volume red alerts now need 2 days with no leads (draft)",
