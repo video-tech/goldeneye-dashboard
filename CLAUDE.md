@@ -2171,6 +2171,21 @@ plain-English `reasons`. Read only: it sends nothing.
   new client reads as a red alert, so don't wire this to a text or the morning brief before the feeds exist.
 - Tests: `client_cadence.test.mjs` (PGlite) 19 checks, 6 of 6 breakages caught.
 
+### Feed 1: info@ sent mail (drafted 2026-12-30, branch `touchpoint-feeds`, NOT run)
+
+`supabase/sql/touchpoint_email_feed.sql` adds `log_sent_emails(messages, secret)` and `touchpoint_excluded_addresses` (seeded with Dan's
+alpha@). The n8n workflow **"Client Contact Log: sent email"** (`nJqIWAMOr7rfgSOa`, on Aidan's Mac, **off**) reads info@ sent mail every 30 min
+(30 days back the first time) and posts only message id, time, To and Cc. **The database does the matching**, so n8n holds no client list.
+- **A recipient matches an active client** by exact address (`clients.client_email` with `\s` stripped, or `client_contacts.email`) or by a
+  company domain one of those uses, never a free one (gmail.com and friends) and never midasmediafirm.com. One row per client per message,
+  `source_ref` = message id : client id, so re-runs log nothing new. Midas Media and Midas Listings are left out.
+- **Secret:** Vault `touchpoint_ingest_secret` (made by the SQL), sent as the `x-touchpoint-secret` header from the n8n credential "Golden Eye
+  touchpoint secret" (Custom Auth, `{"headers":{"x-touchpoint-secret":"<secret>"}}`). The `apikey` header is the public publishable key.
+- **Checked 2026-12-30** against 60 days of real info@ sent mail: 55 messages not to ourselves, 23 matched PANDEN, Todd Woods, PureAir K9,
+  Optimum and Level Pro. Most info@ sent mail is the digest to itself, which never matches.
+- **Order:** run the SQL, read the secret once in the SQL Editor, create the credential, run the workflow by hand, then switch it on.
+- Tests: `touchpoint_email_feed.test.mjs` (PGlite, runs the real `client_cadence.sql`) 21 checks, 6 of 6 breakages caught.
+
 ## Who gets each alert: notification_routes (built 2026-12-29, run 2026-12-30)
 
 `supabase/sql/notification_routes.sql`: `daily_pull_check()` and `meta_sync_check()` had Tenny's number written in as a constant, and he
