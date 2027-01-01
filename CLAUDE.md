@@ -2272,7 +2272,7 @@ keeps its country code). Nobody reachable means nothing is sent and the result s
 - **Running it changes nothing noticeable:** both routes start as `{Tenny}`, and the two functions are generated from the repo files, which
   matched the live functions byte for byte on 2026-12-29 (md5 of `prosrc`). Only who-gets-it changed. A dry run now also shows `to`.
 - **Moving an alert:** `update notification_routes set recipients = array['Aidan'] where alert_key in ('daily_pull_check','meta_sync_check');`
-  `supabase/sql/alerts_to_aidan.sql` (drafted 2026-12-30, NOT run, needs Aidan's OK) does that and switches Tenny's admin_alert_recipients row off.
+  `supabase/sql/alerts_to_aidan.sql` does that and switches Tenny's admin_alert_recipients row off. **Run 2027-01-01** with Aidan's OK: both routes are `{Aidan}`, Tenny's row is off.
 - **Not moved here:** the morning audit text and client request alerts still use `admin_alert_recipients` (Settings -> Notifications).
 - Second Brain page "Notifications: Who Gets What" lists every alert that goes out today and the planned ones.
 - Tests: `notification_routes.test.mjs` runs the real pull and sync check files, then this file twice, 10 checks, 3 of 3 breakages caught.

@@ -2,6 +2,12 @@
   "_comment": "What's new in Golden Eye, shown in Settings → Updates. Newest first. Written for the people using the dashboard, not as commit messages. Add an entry in the same commit as the change it describes. area: SEO | Reports | Onboarding | Tasks | Security | Data. action: only when something has to be run or deployed before it works.",
   "updates": [
     {
+      "date": "2027-01-01",
+      "area": "Data",
+      "title": "Alert texts now go to Aidan only",
+      "what": "The texts for a late daily ad pull or a Meta sync that falls behind now go to Aidan only, and Tenny is off the admin alert list (morning audit red alerts and client requests). Tenny can be switched back on in Settings, Notifications."
+    },
+    {
       "date": "2026-12-30",
       "area": "Reports",
       "title": "The client log feeds the weekly report",
